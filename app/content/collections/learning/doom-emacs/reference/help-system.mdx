@@ -1,0 +1,65 @@
+---
+courseTitle: Doom Emacs
+title: Help system
+description: Which key to press for each question that you can ask Emacs.
+createdAt: 2026-11-19
+updatedAt: 2026-11-21
+---
+
+import { Lesson, Keys } from "../assets/Lesson";
+
+<Lesson>
+
+# Help system
+
+The help prefix is <Keys k="SPC h" /> in Doom with evil and <Keys k="C-h" /> in Emacs without Doom. Taught in [lesson 1](../lessons/0001-ask-emacs.mdx).
+
+## Checked in Doom
+
+Source: [Doom Getting Started, Troubleshoot](https://github.com/doomemacs/core/blob/master/docs/getting_started.org), read on 2026-11-19.
+
+| Question | Key | Command |
+| --- | --- | --- |
+| What does this key do? | <Keys k="SPC h k" /> | `describe-key` |
+| What does this function do? | <Keys k="SPC h f" /> | `describe-function` |
+| What is this variable and its value? | <Keys k="SPC h v" /> | `describe-variable` |
+| What is this face (colour, font)? | <Keys k="SPC h F" /> | `describe-face` |
+| What is the character at the cursor? | <Keys k="SPC h '" /> | `describe-char` |
+| Which keys are bound in this buffer, by search? | <Keys k="SPC h b b" /> | `embark-bindings` (seen in Ilango's Doom, 2026-11-21) |
+| Where is the source of this library? | <Keys k="SPC h P" /> | `find-library` |
+| What did the echo area say? | <Keys k="SPC h e" /> | `view-echo-area-messages` |
+| Run one Elisp expression | <Keys k="SPC ;" /> | `eval-expression` |
+
+## Doom's own help
+
+| You want | Key | Command |
+| --- | --- | --- |
+| Doom's manual | <Keys k="SPC h d h" /> | `doom/help` |
+| A module's documentation | <Keys k="SPC h d m" /> | `doom/help-modules` |
+| Doom's FAQ, by search | <Keys k="SPC h d f" /> | |
+| An installed package | <Keys k="SPC h p" /> | `doom/help-packages` |
+| Doom's news | <Keys k="SPC h n" /> | `doom/open-news` |
+| A backtrace on the next error | <Keys k="SPC h d d" /> | `toggle-debug-on-error` |
+| A clean Emacs to test in | <Keys k="SPC h E" /> | `doom/sandbox` |
+
+## From the Emacs manual, not yet checked in Doom
+
+Source: [Key Help](https://www.gnu.org/software/emacs/manual/html_node/emacs/Key-Help.html) and [Misc Help](https://www.gnu.org/software/emacs/manual/html_node/emacs/Misc-Help.html). Doom can rebind these. Check each one with <Keys k="SPC h k" /> before you trust it.
+
+| Question | Emacs key | Command |
+| --- | --- | --- |
+| Which key runs this command? | <Keys k="C-h w" /> | `where-is` |
+| What does this major mode give me? | <Keys k="C-h m" /> | `describe-mode` |
+| Which keys did I just press? | <Keys k="C-h l" /> | `view-lossage` |
+| What is this symbol, of any kind? | <Keys k="C-h o" /> | `describe-symbol` |
+| Which keys can follow this prefix? | prefix, then <Keys k="C-h" /> | `describe-prefix-bindings` |
+
+## Outside the editor
+
+| You want | Command |
+| --- | --- |
+| A check of the install and the config | `doom doctor` |
+| A backtrace from the CLI | `doom -d sync` (the flag comes before the subcommand) |
+| A backtrace from startup | `emacs --debug-init` |
+
+</Lesson>

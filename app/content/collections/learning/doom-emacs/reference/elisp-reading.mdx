@@ -1,0 +1,47 @@
+---
+courseTitle: Doom Emacs
+title: Reading Emacs Lisp
+description: The rules that let you read a line of config.
+createdAt: 2026-11-21
+updatedAt: 2026-11-21
+---
+
+import { Lesson, Keys } from "../assets/Lesson";
+
+<Lesson>
+
+# Reading Emacs Lisp
+
+Taught in [lesson 2](../lessons/0002-read-a-form.mdx). Evaluate one form with <Keys k="SPC ;" />.
+
+## The rule
+
+In a list, the first item is the function. The other items are the arguments. Emacs evaluates the arguments first, then calls the function. ([Run a Program](https://www.gnu.org/software/emacs/manual/html_node/eintr/Run-a-Program.html))
+
+## What each thing gives
+
+| You write | Emacs gives |
+| --- | --- |
+| `16`, `"text"` | itself |
+| `name` | the value of the variable `name` |
+| `'name` | the name, not evaluated |
+| `#'name` | the name, marked as a function ([source](https://www.gnu.org/software/emacs/manual/html_node/elisp/Anonymous-Functions.html)) |
+| `(f a b)` | the result of the function `f` with `a` and `b` |
+| `'(a b c)` | the list, not evaluated |
+
+## Forms in your config so far
+
+| Form | Meaning |
+| --- | --- |
+| `(setq VAR VALUE)` | Give `VALUE` to `VAR`. No quote on `VAR`. Pairs can repeat. Returns the value. ([source](https://www.gnu.org/software/emacs/manual/html_node/eintr/Using-setq.html)) |
+| `(add-hook 'HOOK #'FUNCTION)` | Add `FUNCTION` to the list that `HOOK` holds. Optional third argument: depth, -100 to 100; a symbol counts as 90. ([source](https://www.gnu.org/software/emacs/manual/html_node/elisp/Setting-Hooks.html)) |
+| `(remove-hook 'HOOK #'FUNCTION)` | Remove it again. |
+
+## Two errors
+
+| Message | Cause |
+| --- | --- |
+| `Symbol's function definition is void: X` (`void-function`) | `X` is first in a list, but no function has that name. Usual causes: a wrong name, or the package is not loaded. ([source](https://www.gnu.org/software/emacs/manual/html_node/eintr/Making-Errors.html)) |
+| value as variable is void (`void-variable`) | A name without a quote has no value. Usual causes: a quote that is missing, or the package is not loaded. ([source](https://www.gnu.org/software/emacs/manual/html_node/eintr/Void-Variable.html)) |
+
+</Lesson>

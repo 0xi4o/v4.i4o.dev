@@ -1,0 +1,179 @@
+---
+courseTitle: Doom Emacs
+title: Read a form
+description: Read one line of Emacs Lisp as function and arguments, know what the quote does, and fix line 179 of your config.
+lessonNumber: 2
+createdAt: 2026-11-21
+updatedAt: 2026-11-21
+---
+
+import { Keys, Aside } from "../assets/Lesson";
+import { Drill } from "../assets/Drill";
+import { Quiz } from "../assets/Quiz";
+
+## First, recall
+
+Two days have passed since [lesson 1](./0001-ask-emacs.mdx). Answer from memory. Do not open the [help reference](../reference/help-system.mdx).
+
+<Quiz
+  title="From lesson 1"
+  questions={[
+    {
+      prompt: "You see add-hook in your config and want its list of arguments. Which key?",
+      options: ["SPC h k", "SPC h v", "SPC h f", "SPC h e"],
+      answer: 2,
+      why: <>add-hook is a function, so you ask with <code>describe-function</code>.</>,
+    },
+    {
+      prompt: "Your config sets scroll-margin to 16. How do you confirm the value that Emacs has now?",
+      options: ["SPC h e", "SPC h v", "SPC h f", "SPC h k"],
+      answer: 1,
+      why: <>scroll-margin is a variable. The help buffer shows its current value.</>,
+    },
+    {
+      prompt: "Before you make an error occur again, you want Emacs to give a backtrace. Which key?",
+      options: ["SPC h b b", "SPC h d h", "SPC h d m", "SPC h d d"],
+      answer: 3,
+      why: <>It toggles <code>debug-on-error</code>.</>,
+    },
+  ]}
+/>
+
+## One rule
+
+Emacs Lisp code is made of lists in parentheses. The [introduction to Emacs Lisp](https://www.gnu.org/software/emacs/manual/html_node/eintr/Run-a-Program.html) gives the rule: when Emacs evaluates a list, the first item is a function, and the other items are its arguments.
+
+```elisp
+(+ 2 3)
+```
+
+The function is `+`. The arguments are `2` and `3`. The result is `5`. In this course, a list that you can evaluate is a **form**.
+
+Emacs evaluates each argument before it calls the function. What an argument gives depends on its type.
+
+| You write | Emacs gives | Why |
+| --- | --- | --- |
+| `16` or `"~/org/"` | the same number or string | Numbers and strings are their own value. |
+| `scroll-margin` | `16` | A name without a quote is a variable. Emacs gives its value. |
+| `'scroll-margin` | `scroll-margin` | The quote says: do not evaluate. Give the name. |
+| `(+ 2 3)` | `5` | A list is a call to a function. |
+
+The quote is the part that matters most in a config. [With a quote, Lisp takes the text as written and does not run it](https://www.gnu.org/software/emacs/manual/html_node/eintr/Run-a-Program.html). You use it when a function needs a name, not the value behind the name.
+
+## Two forms from your config
+
+Line 65:
+
+```elisp
+(setq scroll-margin 16)
+```
+
+`setq` [gives a value to a variable and returns that value](https://www.gnu.org/software/emacs/manual/html_node/eintr/Using-setq.html). It is a special case: it does not evaluate the variable name, so you write no quote there. It takes its arguments in pairs. That is why lines 24 and 25 set two fonts in one `setq`.
+
+Line 35:
+
+```elisp
+(setq doom-theme 'catppuccin)
+```
+
+The value has a quote. Without the quote, Emacs would look for a variable with the name `catppuccin`. The theme is identified by its name, so you pass the name.
+
+## Line 179
+
+```elisp
+(add-hook 'rfc-mode-hook #'display-line-numbers-mode 'relative)
+```
+
+Read it with the rule. The function is `add-hook`. There are three arguments.
+
+1. `'rfc-mode-hook`: the name of a hook. A hook is a variable that holds a list of functions. Emacs calls them when something occurs, here when a buffer enters `rfc-mode`.
+2. `#'display-line-numbers-mode`: the name of a function. `#'` is a quote for functions. It gives the name without evaluation, and it [tells Emacs that the name is used as a function](https://www.gnu.org/software/emacs/manual/html_node/elisp/Anonymous-Functions.html).
+3. `'relative`: the name `relative`, in the position of the argument `depth`.
+
+The [Elisp manual](https://www.gnu.org/software/emacs/manual/html_node/elisp/Setting-Hooks.html) says that `depth` is a number from -100 to 100 for the position of the function in the hook, and that a symbol there counts as 90. So your line puts the function near the end of the hook. It does not select relative numbers. Line 39 does that for all buffers. The argument is harmless, but it says something that is not true. You will remove it in the drill.
+
+## Drill
+
+Use <Keys k="SPC ;" />. It runs `eval-expression`: you type one form, and Emacs shows the result at the bottom of the screen ([Doom Getting Started](https://github.com/doomemacs/core/blob/master/docs/getting_started.org)). Predict each result first.
+
+<Drill
+  title="Evaluate, then repair"
+  minutes={12}
+  steps={[
+    {
+      task: <>Evaluate <code>(+ 2 3)</code>.</>,
+      predict: "the result.",
+      expect: <>5.</>,
+    },
+    {
+      task: <>Evaluate <code>scroll-margin</code>, then evaluate <code>'scroll-margin</code>.</>,
+      predict: "the two results. They are different.",
+      expect: <>16, then the name <code>scroll-margin</code>. Without the quote you get the value. With the quote you get the name.</>,
+    },
+    {
+      task: <>Evaluate <code>(scroll-margin)</code>.</>,
+      predict: "what Emacs does with the first item of a list.",
+      expect: <>An error: <code>Symbol's function definition is void: scroll-margin</code>. Emacs tried to call a function with that name. There is a variable with that name, but no function. This is the <a href="https://www.gnu.org/software/emacs/manual/html_node/eintr/Making-Errors.html">void-function error</a>. You will see it again when a package did not load.</>,
+    },
+    {
+      task: <>Evaluate <code>relative</code>, with no quote.</>,
+      predict: "is there a variable with this name?",
+      expect: <>An error that says that the value as a variable is void (<a href="https://www.gnu.org/software/emacs/manual/html_node/eintr/Void-Variable.html">void-variable</a>). This is why line 39 writes <code>'relative</code> with a quote.</>,
+    },
+    {
+      task: <>Evaluate <code>(setq scroll-margin 2)</code>. Scroll in a long file. Then evaluate <code>(setq scroll-margin 16)</code>.</>,
+      predict: "what setq shows, and what changes when you scroll.",
+      expect: <>setq shows the value that it set: 2, then 16. With 2, the cursor goes much nearer to the top and bottom edge before the text scrolls. You changed the running editor. You did not change <code>config.el</code>, so a restart gives 16 again.</>,
+    },
+    {
+      task: <>Open <code>config.el</code> at line 179. Put the cursor on the space before <code>'relative</code>. Type <Keys k="d t )" />. Save the file.</>,
+      predict: "the text that d t ) removes, and the line that stays.",
+      expect: <>The line is now <code>(add-hook 'rfc-mode-hook #'display-line-numbers-mode)</code>. <code>d</code> is delete, and <code>t )</code> is the motion "to the next closing parenthesis, but not the parenthesis". If your line is different, press <Keys k="u" /> and tell me what you saw. The change applies at the next start of Emacs. You do not need <code>doom sync</code> for a change in <code>config.el</code>.</>,
+    },
+    {
+      task: <>Read line 179 aloud in this form: "Call the function ... with the arguments ... and ...". Then do the same for line 35.</>,
+      expect: <>"Call add-hook with the name of the hook rfc-mode-hook and the name of the function display-line-numbers-mode." "Call setq with the variable doom-theme and the name catppuccin." If you can say it, you can read it.</>,
+    },
+  ]}
+/>
+
+## Recall
+
+<Quiz
+  questions={[
+    {
+      prompt: "What does 'scroll-margin give when you evaluate it?",
+      options: ["the number 16", "the name itself", "a void-variable error"],
+      answer: 1,
+      why: <>The quote stops evaluation. You get the name.</>,
+    },
+    {
+      prompt: "What does (scroll-margin 16) give?",
+      options: ["a void-function error", "a void-variable error", "the number sixteen"],
+      answer: 0,
+      why: <>The first item of a list is called as a function. No function has this name.</>,
+    },
+    {
+      prompt: "In (setq doom-theme 'catppuccin), why does catppuccin have a quote?",
+      options: ["to pass its value", "to pass its name", "to call the function"],
+      answer: 1,
+      why: <>Without the quote, Emacs looks for a variable with the name catppuccin.</>,
+    },
+    {
+      prompt: "What does the third argument of add-hook control?",
+      options: ["the position in the hook", "the mode that it affects", "the value that it returns"],
+      answer: 0,
+      why: <>It is the depth: where the function goes in the list of functions of the hook.</>,
+    },
+  ]}
+/>
+
+The short form of this lesson is in the [Elisp reading reference](../reference/elisp-reading.mdx).
+
+<Aside label="Primary source">
+Read [Run a Program](https://www.gnu.org/software/emacs/manual/html_node/eintr/Run-a-Program.html) and the pages that follow it in *An Introduction to Programming in Emacs Lisp*, up to [Using setq](https://www.gnu.org/software/emacs/manual/html_node/eintr/Using-setq.html). It is about 20 minutes. The book uses <Keys k="C-x C-e" /> to evaluate. Use <Keys k="SPC ;" /> until we cover evaluation in a buffer.
+</Aside>
+
+<Aside label="Ask me">
+If a prediction was wrong, tell me what you predicted and what you saw. A wrong prediction shows me what to teach next. Also bring any line of your config that you cannot read with the one rule.
+</Aside>
