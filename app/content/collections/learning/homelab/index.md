@@ -7,7 +7,7 @@ tags:
     - terraform
     - networking
 createdAt: 2026-09-10
-progress: 'current'
+progress: 'upcoming'
 ---
 
 Building a three-node homelab on ThinkCentre M710q Tinys and a TL-SG2008
