@@ -1,5 +1,5 @@
 ---
-title: Planning
+title: Software Planning
 tags:
     - design-docs
     - architecture
