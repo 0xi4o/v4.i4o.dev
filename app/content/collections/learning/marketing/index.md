@@ -4,7 +4,7 @@ tags:
     - marketing
     - saas
     - indie-hacking
-progress: 'current'
+progress: 'hidden'
 createdAt: 2026-07-27
 updatedAt: 2026-07-27
 ---

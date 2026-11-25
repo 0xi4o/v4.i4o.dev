@@ -5,7 +5,7 @@ tags:
     - go
     - indie-hacking
 createdAt: 2026-08-11
-progress: 'current'
+progress: 'hidden'
 ---
 
 Learning PocketBase as the backend for a new product — one Go binary wrapping

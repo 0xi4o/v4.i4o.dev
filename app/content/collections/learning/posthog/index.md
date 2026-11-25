@@ -5,7 +5,7 @@ tags:
     - products
     - indie-hacking
 createdAt: 2026-07-26
-progress: 'current'
+progress: 'hidden'
 ---
 
 Learning analytics from scratch with PostHog — what to measure, how to capture it,
