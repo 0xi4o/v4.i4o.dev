@@ -1,0 +1,23 @@
+---
+courseTitle: Building AI agents with Fantasy
+title: Baseline and mission at the start
+description: Starts from zero on agents, knows Go well, and wants to ship one agent for coss.work, not build a harness.
+createdAt: 2026-11-25
+updatedAt: 2026-11-25
+---
+
+# Baseline and mission at the start
+
+Ilango asked for a standalone course that starts from the beginning. He stopped the harness-engineering course and said to ignore it, so no lesson may assume a hand-written tool loop, streaming, or any provider API knowledge. He knows Go (generics, concurrency) and has about ten years as an engineer, so lessons teach the agent concepts and the Fantasy API, not the language.
+
+The mission is to ship: a job search agent for coss.work that finds commercial open-source companies that are hiring and opens pull requests to the repo. Provider: OpenAI. See [MISSION.md](../MISSION.md).
+
+## Evidence
+
+His own answers on 25 Nov 2026: goal "Ship agents with it"; capstone as above, in his words; provider "OpenAI"; baseline "Ignore the harness course. I'm not proceeding with it. This is a standalone course so start from the beginning."
+
+## Implications
+
+- Teach each concept (message, tool, loop, step) from first principles, in the order a call needs it. Explain Fantasy internals only when they explain a behaviour he sees.
+- Every lesson changes `cossbot`, the real agent. No toy projects.
+- Nothing is demonstrated yet. Lesson 1 is written but not done. Write the next record when he runs it and answers the recall questions.

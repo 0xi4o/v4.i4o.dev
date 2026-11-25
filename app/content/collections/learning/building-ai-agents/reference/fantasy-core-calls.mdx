@@ -1,0 +1,114 @@
+---
+courseTitle: Building AI agents with Fantasy
+title: Fantasy core calls
+description: Cheat sheet for one model call with Fantasy and OpenAI, the response fields, finish reasons, errors and where to look in the source.
+createdAt: 2026-11-25
+updatedAt: 2026-11-25
+---
+
+import { Reference, Meta } from "../assets/Lesson";
+
+<Reference>
+
+<Meta>
+
+Checked against Fantasy 0.48.2 (`~/Probes/fantasy`). This page grows with each lesson. Words are defined in the [glossary](./glossary.mdx).
+
+</Meta>
+
+## One model call
+
+```go
+import (
+	"charm.land/fantasy"
+	"charm.land/fantasy/providers/openai"
+)
+
+key := os.Getenv("OPENAI_API_KEY")
+id := os.Getenv("COSSBOT_MODEL")
+
+provider, err := openai.New(openai.WithAPIKey(key))
+model, err := provider.LanguageModel(ctx, id)
+response, err := model.Generate(ctx, fantasy.Call{
+	Prompt: fantasy.Prompt{fantasy.NewUserMessage("...")},
+})
+text := response.Content.Text()
+```
+
+Only `Generate` sends a request. A wrong key or model ID fails there, not at `New` or `LanguageModel`.
+
+## Call settings
+
+| Field | Type | Note |
+| --- | --- | --- |
+| `Prompt` | `fantasy.Prompt` | Ordered messages. Required. |
+| `MaxOutputTokens` | `*int64` | Upper limit for the answer. Make the pointer with `fantasy.Opt(int64(400))`. |
+| `Temperature` | `*float64` | Some models ignore it. Look in `Warnings`. |
+| `Tools`, `ToolChoice` | | The agent fills these for you. Lesson 3. |
+
+## Response
+
+| Field | Read it with | Holds |
+| --- | --- | --- |
+| `Content` | `.Text()` for the first text part; `range` for all parts | Typed parts |
+| `FinishReason` | compare with `fantasy.FinishReason...` constants | Why the model stopped |
+| `Usage` | `.InputTokens`, `.OutputTokens`, `.TotalTokens` | Token counts |
+| `Warnings` | `range` | Settings ignored or changed |
+| `ProviderMetadata` | provider package types | Provider-only data |
+
+## Finish reasons
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `FinishReasonStop` | `stop` | The model finished its answer. |
+| `FinishReasonLength` | `length` | Output reached the token limit. The text is cut short. |
+| `FinishReasonToolCalls` | `tool-calls` | The model asks the program to run a tool. |
+| `FinishReasonContentFilter` | `content-filter` | A content filter stopped the model. |
+| `FinishReasonError` | `error` | The model stopped because of an error. |
+| `FinishReasonOther` | `other` | Another reason. |
+| `FinishReasonUnknown` | `unknown` | The provider sent no reason. |
+
+## Errors
+
+```go
+var perr *fantasy.ProviderError
+if errors.As(err, &perr) {
+	fmt.Println(perr.StatusCode, perr.Title, perr.Message)
+	fmt.Println("retry can help:", perr.IsRetryable())
+}
+```
+
+A direct `model.Generate` does not retry. An agent retries for you (three retries by default).
+
+## OpenAI provider options
+
+| Option | Use |
+| --- | --- |
+| `openai.WithAPIKey(key)` | The key. |
+| `openai.WithBaseURL(url)` | Another endpoint. Default: `https://api.openai.com/v1`. |
+| `openai.WithUseResponsesAPI()` | Use the Responses API, not Chat Completions (the default). Web search needs it. |
+| `openai.WithHTTPClient(client)` | Your own HTTP client, for tests and recording. |
+
+## Shell
+
+```sh
+export OPENAI_API_KEY="..."
+export COSSBOT_MODEL="..."
+curl -s https://api.openai.com/v1/models \
+  -H "Authorization: Bearer $OPENAI_API_KEY" \
+  | jq -r '.data[].id' | sort
+```
+
+## Where to look in the Fantasy checkout
+
+| Question | File |
+| --- | --- |
+| What is a provider, a model, a call, a response? | `provider.go`, `model.go` |
+| What is in a message or a content part? | `content.go` |
+| How does a tool work? | `tool.go` |
+| How does the agent loop work? | `agent.go`, `openwiki/workflows/agent-steps.md` |
+| What does the OpenAI adapter do? | `providers/openai/openai.go`, `language_model.go` |
+| What errors exist, and which ones retry? | `errors.go`, `retry.go` |
+| Is there a working example? | `examples/simple`, `examples/stream`, `examples/web-search` |
+
+</Reference>

@@ -1,0 +1,38 @@
+---
+courseTitle: Building AI agents with Fantasy
+title: Glossary
+description: The words this course uses, each with one meaning and its Fantasy type.
+createdAt: 2026-11-25
+updatedAt: 2026-11-25
+---
+
+import { Reference, Meta } from "../assets/Lesson";
+
+<Reference>
+
+<Meta>
+
+One term, one meaning. Every lesson uses these words only in these senses. Terms marked with a lesson number get their full treatment there.
+
+</Meta>
+
+| Term | Meaning | In Fantasy |
+| --- | --- | --- |
+| Agent | A program that calls a model in a loop. The model selects the next action. The program runs the tools and sends the results back. (Lesson 3) | `fantasy.Agent`, made by `fantasy.NewAgent` |
+| Call | One request to a model. It carries a prompt and optional settings. | `fantasy.Call` |
+| Content part | One typed item in a response or a message: text, a tool call, a tool result, a source, a file. | `fantasy.Content`, `fantasy.MessagePart` |
+| COSS | Commercial open-source software. A COSS company makes its main product open source and sells a commercial offering on top. | n/a |
+| Finish reason | Why the model stopped writing in one call. | `fantasy.FinishReason` |
+| Message | One entry in a prompt. It has a role and a list of parts. (Lesson 2) | `fantasy.Message` |
+| Model | One language model that a provider serves. | `fantasy.LanguageModel` |
+| Model ID | The string that names a model at a provider. The provider defines it. | the `modelID` argument of `LanguageModel` |
+| Prompt | The ordered list of messages that one call sends. | `fantasy.Prompt` |
+| Provider | A service that runs models behind an API, with an address and a key. | `fantasy.Provider` |
+| Response | What one call returns: content, a finish reason, usage, warnings. | `*fantasy.Response` |
+| Role | Who a message is from: system, user, assistant or tool. (Lesson 2) | `fantasy.MessageRole` |
+| Token | A piece of text, the unit that providers count and bill. About four characters of English. | counted in `fantasy.Usage` |
+| Tool | A Go function that the model can ask your program to run. (Lesson 3) | `fantasy.AgentTool` |
+| Usage | The token counts for one call: input, output, total. | `fantasy.Usage` |
+| Warning | A note from the provider adapter that it ignored or changed a setting. The call still runs. | `fantasy.CallWarning` |
+
+</Reference>
