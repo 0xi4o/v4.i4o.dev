@@ -15,8 +15,11 @@ export type Frontmatter = {
 	slug?: string
 	description?: string
 	tags?: string[]
-	/** Learning-topic progress. `current` = actively learning, `completed` = wrapped up. */
-	progress?: 'current' | 'completed'
+	/**
+	 * Learning-topic progress. `current` = actively learning, `upcoming` = planned, `completed` =
+	 * wrapped up, `hidden` = not listed.
+	 */
+	progress?: 'current' | 'upcoming' | 'completed' | 'hidden'
 	/** Publication state for articles/series. Only `published` entries are listed/fed. */
 	status?: 'draft' | 'published'
 	/**

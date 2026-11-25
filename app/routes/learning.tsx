@@ -21,21 +21,26 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 	})
 }
 
+const GROUPS = [
+	{ key: 'current', title: 'Currently Learning' },
+	{ key: 'upcoming', title: 'Up Next' },
+	{ key: 'completed', title: 'Past Learnings' },
+] as const
+
 export function loader() {
 	const entry = getContent('singletons/learning')
 	if (!entry) throw data(null, { status: 404 })
 	const topics = getCollection('collections/learning/*/index')
-	const currentTopics = topics.filter((topic) => topic.frontmatter.progress === 'current')
-	const pastTopics = topics.filter((topic) => topic.frontmatter.progress === 'completed')
-	return {
-		frontmatter: entry.frontmatter,
-		currentTopics,
-		pastTopics,
-	}
+	// `hidden` is not in GROUPS, so hidden topics are never listed.
+	const groups = GROUPS.map((group) => ({
+		...group,
+		topics: topics.filter((topic) => topic.frontmatter.progress === group.key),
+	}))
+	return { frontmatter: entry.frontmatter, groups }
 }
 
 export default function Learning({ loaderData }: Route.ComponentProps) {
-	const { frontmatter, currentTopics, pastTopics } = loaderData
+	const { frontmatter, groups } = loaderData
 	return (
 		<article className='typeset flex flex-col gap-10'>
 			<header>
@@ -43,105 +48,67 @@ export default function Learning({ loaderData }: Route.ComponentProps) {
 				<Content id='singletons/learning' className='border-border border-b pb-10' />
 			</header>
 
-			<section className='typeset'>
-				<h2>Currently Learning</h2>
+			{groups.map(({ key, title, topics }) =>
+				topics.length === 0 && key !== 'current' ? null : (
+					<section key={key} className='typeset'>
+						<h2>{title}</h2>
 
-				<ul className='grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[18px] p-0'>
-					{currentTopics && currentTopics.length > 0 ? (
-						<>
-							{currentTopics.map(({ slug, frontmatter }) => {
-								const createdAt = formatDate(frontmatter.createdAt)
-								return (
-									<li key={slug} className='flex p-0'>
-										<Link to={`/learning/${slug}`} className='flex flex-1'>
-											<Card className='border-border flex-1 rounded-lg border ring-0 transition-shadow hover:shadow-[0_4px_24px_rgba(0,0,0,0.05)]'>
-												<CardHeader>
-													<CardTitle className='text-[15px] font-medium'>
-														{frontmatter.title}
-													</CardTitle>
-													{createdAt && (
-														<CardDescription className='text-[12px]'>
-															{createdAt}
-														</CardDescription>
-													)}
-												</CardHeader>
-												<CardContent className='flex flex-1 flex-col gap-4'>
-													<Content
-														id={`collections/learning/${slug}/index`}
-														className='text-muted-foreground text-[12px] leading-[1.4]'
-													/>
-													<div className='mt-auto flex flex-wrap gap-1.5'>
-														{frontmatter.tags?.map((tag) => (
-															<Badge key={tag} variant='secondary'>
-																{tag}
-															</Badge>
-														))}
-													</div>
-												</CardContent>
-											</Card>
-										</Link>
-									</li>
-								)
-							})}
-						</>
-					) : (
-						<Empty className='border-border col-span-3 border'>
-							<EmptyHeader>
-								<EmptyMedia variant='icon'>
-									<BookOpenIcon className='size-4' />
-								</EmptyMedia>
-								<EmptyTitle>Nothing here yet</EmptyTitle>
-								<EmptyDescription>
-									Once I publish notes on the things I'm learning, they'll show up
-									here.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
-					)}
-				</ul>
-			</section>
-
-			{pastTopics && pastTopics.length > 0 && (
-				<section className='typeset'>
-					<h2>Past Learnings</h2>
-
-					<ul className='grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[18px] p-0'>
-						{pastTopics.map(({ slug, frontmatter }) => {
-							const createdAt = formatDate(frontmatter.createdAt)
-							return (
-								<li key={slug} className='flex p-0'>
-									<Link to={`/learning/${slug}`} className='flex flex-1'>
-										<Card className='border-border flex-1 rounded-lg border ring-0 transition-shadow hover:shadow-[0_4px_24px_rgba(0,0,0,0.05)]'>
-											<CardHeader>
-												<CardTitle className='text-[15px] font-medium'>
-													{frontmatter.title}
-												</CardTitle>
-												{createdAt && (
-													<CardDescription className='text-[12px]'>
-														{createdAt}
-													</CardDescription>
-												)}
-											</CardHeader>
-											<CardContent className='flex flex-1 flex-col gap-4'>
-												<Content
-													id={`collections/learning/${slug}/index`}
-													className='text-muted-foreground text-[12px] leading-[1.4]'
-												/>
-												<div className='mt-auto flex flex-wrap gap-1.5'>
-													{frontmatter.tags?.map((tag) => (
-														<Badge key={tag} variant='secondary'>
-															{tag}
-														</Badge>
-													))}
-												</div>
-											</CardContent>
-										</Card>
-									</Link>
-								</li>
-							)
-						})}
-					</ul>
-				</section>
+						<ul className='grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-[18px] p-0'>
+							{topics.length > 0 ? (
+								topics.map(({ slug, frontmatter }) => {
+									const createdAt = formatDate(frontmatter.createdAt)
+									return (
+										<li key={slug} className='flex p-0'>
+											<Link to={`/learning/${slug}`} className='flex flex-1'>
+												<Card className='border-border flex-1 rounded-lg border ring-0 transition-shadow hover:shadow-[0_4px_24px_rgba(0,0,0,0.05)]'>
+													<CardHeader>
+														<CardTitle className='text-[15px] font-medium'>
+															{frontmatter.title}
+														</CardTitle>
+														{createdAt && (
+															<CardDescription className='text-[12px]'>
+																{createdAt}
+															</CardDescription>
+														)}
+													</CardHeader>
+													<CardContent className='flex flex-1 flex-col gap-4'>
+														<Content
+															id={`collections/learning/${slug}/index`}
+															className='text-muted-foreground text-[12px] leading-[1.4]'
+														/>
+														<div className='mt-auto flex flex-wrap gap-1.5'>
+															{frontmatter.tags?.map((tag) => (
+																<Badge
+																	key={tag}
+																	variant='secondary'
+																>
+																	{tag}
+																</Badge>
+															))}
+														</div>
+													</CardContent>
+												</Card>
+											</Link>
+										</li>
+									)
+								})
+							) : (
+								<Empty className='border-border col-span-3 border'>
+									<EmptyHeader>
+										<EmptyMedia variant='icon'>
+											<BookOpenIcon className='size-4' />
+										</EmptyMedia>
+										<EmptyTitle>Nothing here yet</EmptyTitle>
+										<EmptyDescription>
+											Once I publish notes on the things I'm learning, they'll
+											show up here.
+										</EmptyDescription>
+									</EmptyHeader>
+								</Empty>
+							)}
+						</ul>
+					</section>
+				),
 			)}
 		</article>
 	)
