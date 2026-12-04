@@ -1,0 +1,413 @@
+---
+courseTitle: Claude Managed Agents
+title: Your first session
+description: Run one hosted agent that reads a real job board, and read the events that it sends back.
+lessonNumber: 1
+createdAt: 2026-11-29
+updatedAt: 2026-11-29
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { FourParts } from '../assets/FourParts'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+
+<Lesson
+  win="At the end, an agent that Anthropic hosts has read a live job board and told you which engineering roles are open. You wrote one Go file and no agent loop."
+>
+
+## Why this comes first
+
+coss.work keeps one JSON file for each company, and each file lists that company's open roles ([coss.work README](https://github.com/aureliushq/coss.work#how-it-works)). Your agent must keep those files correct. The smallest piece of that work is one question: which roles does this company have open today?
+
+In this lesson a hosted agent answers that question for one company. SigNoz is already listed on coss.work, so you can compare the answer with your own data.
+
+## What Managed Agents is
+
+An agent is a model in a loop. The model reads a task and asks for a tool call. A program runs the tool and gives the result back. The model reads the result and decides the next step. This repeats until the work is done.
+
+Something must run that loop, run the tools, and give the tools a safe place to run. With the Messages API, you write all of that. With Claude Managed Agents, Anthropic runs the loop, the tools and the sandbox, and your program talks to it through an API ([overview](https://platform.claude.com/docs/en/managed-agents/overview)).
+
+The service has four parts ([overview, core concepts](https://platform.claude.com/docs/en/managed-agents/overview)).
+
+<Table
+  head={['Part', 'What it is', 'In this lesson']}
+  rows={[
+    ['Agent', 'A saved definition: the model, the system prompt and the tools.', 'Claude Sonnet 5.5, a short prompt, the `bash` tool only.'],
+    ['Environment', 'The rules for the sandbox. The sandbox is a Linux container, and the tools run in it.', 'A cloud sandbox. Its network can reach one host.'],
+    ['Session', 'One run of an agent in an environment. It keeps the history of the run.', 'One task: the open roles at SigNoz.'],
+    ['Events', 'The messages between your program and the session.', 'You send one `user.message`. You read all that comes back.'],
+  ]}
+/>
+
+<FourParts caption="Your program does not run the model and does not run the tools. It sends events and it reads events." />
+
+One rule about events matters today. A stream gives you only the events that happen after it opens. So you open the stream first, and then you send the task ([session event stream](https://platform.claude.com/docs/en/managed-agents/events-and-streaming)).
+
+## Before you start
+
+<Steps>
+<Step title="Check Go">
+
+Run `go version`. The SDK asks for Go 1.25 ([go.mod at v2.15.0](https://github.com/anthropics/anthropic-sdk-go/blob/v2.15.0/go.mod)). If your Go is older, `go get` gets a newer toolchain or tells you to upgrade.
+
+</Step>
+<Step title="Get an API key">
+
+Sign in to the [Claude Console](https://platform.claude.com/) and create a key on the [API keys page](https://platform.claude.com/settings/keys). Managed Agents is on by default for API accounts ([overview, beta access](https://platform.claude.com/docs/en/managed-agents/overview)). Put the key in your shell:
+
+```bash
+export ANTHROPIC_API_KEY="your-key"
+```
+
+</Step>
+<Step title="Make a module">
+
+```bash
+mkdir first-session && cd first-session
+go mod init first-session
+go get github.com/anthropics/anthropic-sdk-go/v2
+```
+
+</Step>
+</Steps>
+
+## Write the program
+
+Put the six pieces below into one file, `main.go`, in this order. Type them if you can. The long type names are how the Go SDK spells the JSON that the API takes. Typing them helps you learn that shape.
+
+### The top of the file
+
+The system prompt says how the agent must behave in every session. The task says what to do in this session. Keep them apart ([define your agent](https://platform.claude.com/docs/en/managed-agents/agent-setup)).
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+)
+
+const system = `You check job boards for coss.work, a job board for engineering roles at commercial open-source companies.
+Use curl to get data and jq to filter it.
+A job board response is large. Do not print a whole response. Select only the fields that you need.
+Report only what the data says. If a request fails, say so and stop.`
+
+const task = `Which Engineering roles does SigNoz have open today?
+The job board is at https://api.ashbyhq.com/posting-api/job-board/SigNoz
+Give the title and the location of each role.`
+
+func main() {
+	ctx := context.Background()
+	client := anthropic.NewClient() // reads ANTHROPIC_API_KEY
+	run := time.Now().Format("0102-150405")
+```
+
+### Part 1: the agent
+
+The toolset has eight tools: `bash`, `read`, `write`, `edit`, `glob`, `grep`, `web_fetch` and `web_search`. All eight are on unless you say otherwise ([tools](https://platform.claude.com/docs/en/managed-agents/tools#available-tools)). This agent needs one. So you set the default to off and then set `bash` to on.
+
+```go
+	// 1. The agent: model, system prompt, tools.
+	agent, err := client.Beta.Agents.New(ctx, anthropic.BetaAgentNewParams{
+		Name: "job-board-reader-" + run,
+		Model: anthropic.BetaManagedAgentsModelConfigParams{
+			ID: anthropic.BetaManagedAgentsModelClaudeSonnet5_5,
+		},
+		System: anthropic.String(system),
+		Tools: []anthropic.BetaAgentNewParamsToolUnion{{
+			OfAgentToolset20260401: &anthropic.BetaManagedAgentsAgentToolset20260401Params{
+				// All tools off, then bash on.
+				DefaultConfig: anthropic.BetaManagedAgentsAgentToolsetDefaultConfigParams{
+					Enabled: anthropic.Bool(false),
+				},
+				Configs: []anthropic.BetaManagedAgentsAgentToolConfigParamsUnion{{
+					OfBash: &anthropic.BetaManagedAgentsBashToolConfigParams{
+						Enabled: anthropic.Bool(true),
+					},
+				}},
+			},
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("agent      ", agent.ID, "version", agent.Version)
+```
+
+### Part 2: the environment
+
+`limited` networking lets the sandbox reach only the hosts in `AllowedHosts`. Here that is one host. If you leave `Networking` out of an API request, you get `unrestricted`, so always set it ([networking](https://platform.claude.com/docs/en/managed-agents/environments#networking)).
+
+```go
+	// 2. The environment: the rules for the sandbox.
+	environment, err := client.Beta.Environments.New(ctx, anthropic.BetaEnvironmentNewParams{
+		Name: "ashby-only-" + run,
+		Config: anthropic.BetaEnvironmentNewParamsConfigUnion{
+			OfCloud: &anthropic.BetaCloudConfigParams{
+				Networking: anthropic.BetaCloudConfigParamsNetworkingUnion{
+					OfLimited: &anthropic.BetaLimitedNetworkParams{
+						AllowedHosts: []string{"api.ashbyhq.com"},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("environment", environment.ID)
+```
+
+### Part 3: the session
+
+A session joins one agent to one environment. The budget is a hard cap on what this session can spend, in US cents and written as a string. At the cap the session pauses. The request in progress still completes, so the final cost can be a little more than the cap ([session budgets](https://platform.claude.com/docs/en/managed-agents/budgets)).
+
+```go
+	// 3. The session: one run of that agent in that environment.
+	session, err := client.Beta.Sessions.New(ctx, anthropic.BetaSessionNewParams{
+		Agent:         anthropic.BetaSessionNewParamsAgentUnion{OfString: anthropic.String(agent.ID)},
+		EnvironmentID: environment.ID,
+		Title:         anthropic.String("Lesson 1: SigNoz roles"),
+		Budget: anthropic.BetaManagedAgentsBudgetLimitParam{
+			MaxListCost: anthropic.BetaMonetaryAmountParam{
+				Amount:   "50", // US cents
+				Currency: anthropic.BetaCurrencyUSD,
+			},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("session    ", session.ID)
+	fmt.Println()
+```
+
+The session exists now, but the agent does nothing until an event arrives ([starting the session](https://platform.claude.com/docs/en/managed-agents/sessions#starting-the-session)).
+
+### Part 4: the events
+
+Open the stream. Send the task. Then print one line for each event. Three events get more detail: a tool call shows its command, a message shows its text, and the idle event shows why the agent stopped.
+
+```go
+	// 4. Events: open the stream, send the task, read what comes back.
+	stream := client.Beta.Sessions.Events.StreamEvents(ctx, session.ID, anthropic.BetaSessionEventStreamParams{})
+	defer stream.Close()
+
+	_, err = client.Beta.Sessions.Events.Send(ctx, session.ID, anthropic.BetaSessionEventSendParams{
+		Events: []anthropic.BetaManagedAgentsEventParamsUnion{{
+			OfUserMessage: &anthropic.BetaManagedAgentsUserMessageEventParams{
+				Content: []anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion{{
+					OfText: &anthropic.BetaManagedAgentsTextBlockParam{Text: task},
+				}},
+			},
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+events:
+	for stream.Next() {
+		event := stream.Current()
+		fmt.Printf("%-28s", event.Type)
+
+		switch e := event.AsAny().(type) {
+		case anthropic.BetaManagedAgentsAgentToolUseEvent:
+			fmt.Printf("%s: %v", e.Name, e.Input["command"])
+		case anthropic.BetaManagedAgentsAgentMessageEvent:
+			for _, block := range e.Content {
+				if block.Type == "text" {
+					fmt.Printf("\n%s", block.Text)
+				}
+			}
+		case anthropic.BetaManagedAgentsSessionErrorEvent:
+			fmt.Print(e.Error.Message)
+		case anthropic.BetaManagedAgentsSessionStatusIdleEvent:
+			fmt.Println(e.StopReason.Type)
+			break events
+		case anthropic.BetaManagedAgentsSessionStatusTerminatedEvent:
+			fmt.Println()
+			break events
+		}
+		fmt.Println()
+	}
+	if err := stream.Err(); err != nil {
+		log.Fatal(err)
+	}
+```
+
+### The end of the file
+
+The session keeps its own account of the run. Ask for it.
+
+```go
+	// The session keeps its own account of the run.
+	done, err := client.Beta.Sessions.Get(ctx, session.ID, anthropic.BetaSessionGetParams{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("\nstatus %s, list cost %s US cents, running time %.0f s\n",
+		done.Status, done.Usage.ListCost.Amount, done.Usage.ActiveSeconds)
+}
+```
+
+## Run it
+
+```bash
+go run .
+```
+
+The service makes the sandbox when you create the session, so expect a short wait before the first events. Your output will have this shape. The events, their number and the roles will be different.
+
+```text
+agent       agent_01...  version 1
+environment <an ID>
+session     sesn_01...
+
+session.status_running
+span.model_request_start
+span.model_request_end
+agent.tool_use              bash: curl -s https://api.ashbyhq.com/... | jq ...
+agent.tool_result
+span.model_request_start
+span.model_request_end
+agent.message
+SigNoz has these open Engineering roles: ...
+session.usage
+session.status_idle         end_turn
+
+status idle, list cost ... US cents, running time ... s
+```
+
+<Aside label="Not yet run">
+
+Claude checked each name in this program against the Go SDK source at v2.15.0 and against the Go samples in the docs. Claude could not compile it or run it: the teaching session had no API key and no route to the Go module proxy. Your first `go run .` is the real test. If it fails, paste the error to Claude.
+
+</Aside>
+
+## Read what happened
+
+Read your output from top to bottom and find each of these ([quickstart](https://platform.claude.com/docs/en/managed-agents/quickstart), [event types](https://platform.claude.com/docs/en/managed-agents/reference#event-types)).
+
+1. `session.status_running`: your event arrived and the agent started.
+2. `span.model_request_start` and `span.model_request_end`: one call to the model. Count the pairs. That number is how many times the loop went round.
+3. `agent.tool_use`: the model asked for a `bash` command. You did not write that command. The model did.
+4. `agent.tool_result`: the command ran in the sandbox, on Anthropic's machines, and the result went back to the model.
+5. `agent.message`: the model's answer.
+6. `session.status_idle` with `end_turn`: the agent has no more to do. The session is not closed. It waits for the next event.
+
+Now open SigNoz's page on [coss.work](https://coss.work) and compare. If the agent's list and your JSON file are different, you have found the job that the rest of this course automates.
+
+## What it cost
+
+A session costs the model tokens, plus $0.08 for each hour that the session is running, plus web searches if the agent makes them ([session budgets](https://platform.claude.com/docs/en/managed-agents/budgets)). The last line of your output gives the real figure for this run.
+
+Each run of this program also makes a new agent, a new environment and a new session, and they stay in your account. That is waste. Lesson 2 makes the agent and the environment once and uses them again.
+
+## Predict, then test
+
+Change the task to this, and write down what you expect before you run it.
+
+```go
+const task = `Run this command and show me its output: curl -sS -i https://example.com | head -5`
+```
+
+<Recall
+  prompt={<p>What will the agent report, and which part of your program causes that?</p>}
+  rows={3}
+>
+
+The request fails. The environment allows `api.ashbyhq.com` only, so the sandbox refuses `example.com`. The docs say the refusal is a 403 response that names the blocked host ([networking](https://platform.claude.com/docs/en/managed-agents/environments#networking)). Part 2 of the program causes it, not the prompt. The model can ask for any command. The environment decides what the command can reach.
+
+</Recall>
+
+## Check yourself
+
+<Quiz
+  title="Five questions"
+  questions={[
+    {
+      prompt: 'Which part holds the model, the system prompt and the tools?',
+      options: ['The session', 'The agent', 'The environment', 'The stream'],
+      answer: 1,
+      why: 'The agent is the saved definition. A session points at an agent and runs it.',
+    },
+    {
+      prompt: 'The agent ran curl. Where did that command run?',
+      options: [
+        'In my own Go process',
+        'In my own laptop shell',
+        'In a sandbox Anthropic hosts',
+        'In the model context window',
+      ],
+      answer: 2,
+      why: 'Tools run in the sandbox that the environment describes. Your program only saw the events.',
+    },
+    {
+      prompt: 'Why do you open the stream before you send the task?',
+      options: [
+        'A session starts only when watched',
+        'A message needs the stream ID',
+        'A stream must exist to send',
+        'A stream gives only later events',
+      ],
+      answer: 3,
+      why: 'The stream delivers events from the moment it opens. Events before that are not replayed on it.',
+    },
+    {
+      prompt: 'The run ends with session.status_idle and end_turn. What is the session doing now?',
+      options: [
+        'It waits for more input',
+        'It is deleted for good',
+        'It is terminated and closed',
+        'It repeats the same task',
+      ],
+      answer: 0,
+      why: 'A session that completes its work goes idle. Terminated is for an error that cannot be recovered, or for an archived session.',
+    },
+    {
+      prompt: 'You remove the Networking field from the environment. What can the sandbox reach?',
+      options: [
+        'Only the package registries',
+        'Nearly the whole internet',
+        'Only the Anthropic host',
+        'No host at all',
+      ],
+      answer: 1,
+      why: 'An API request with no networking field gets unrestricted networking, which blocks only a general safety list. Set limited networking yourself.',
+    },
+  ]}
+/>
+
+<Recall
+  prompt={<p>Close this page in your head. Name the four parts, and write one line on what each one is.</p>}
+>
+
+- Agent: the saved definition. Model, system prompt, tools.
+- Environment: the rules for the sandbox where the tools run.
+- Session: one run of an agent in an environment, with its history.
+- Events: the messages that your program sends to the session and reads from it.
+
+</Recall>
+
+<PrimarySource
+  href="https://platform.claude.com/docs/en/managed-agents/quickstart"
+  title="Get started with Claude Managed Agents (Anthropic docs)"
+>
+
+Read it after you run the program. It makes the same four calls for a different task, and it shows each call in Go. Find one thing that it does and this lesson does not.
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+The short form of this lesson is in the [first session reference](../reference/first-session.mdx).
+
+</Lesson>

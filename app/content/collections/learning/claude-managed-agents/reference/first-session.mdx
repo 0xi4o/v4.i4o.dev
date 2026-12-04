@@ -1,0 +1,134 @@
+---
+courseTitle: Claude Managed Agents
+title: First session reference
+description: The four parts, the four calls in Go, the events you see, and what a run costs. One page.
+createdAt: 2026-11-29
+updatedAt: 2026-11-29
+---
+
+import { Lesson, Aside } from '../assets/Lesson'
+import { FourParts } from '../assets/FourParts'
+import { Table } from '../assets/Table'
+
+<Lesson kicker="Reference" title="First session" win="The four parts, the four calls, the events and the cost. From lesson 1.">
+
+## The four parts
+
+<Table
+  head={['Part', 'What it is', 'Lives for']}
+  rows={[
+    ['Agent', 'The model, the system prompt and the tools. Has an ID and a version.', 'Until you archive it.'],
+    ['Environment', 'The rules for the sandbox: network, packages.', 'Until you archive or delete it.'],
+    ['Session', 'One run of an agent in an environment. Each session gets its own sandbox.', 'Until you delete it. The history stays until then.'],
+    ['Events', 'Messages between your program and the session.', 'As long as the session.'],
+  ]}
+/>
+
+<FourParts />
+
+Sources: [overview](https://platform.claude.com/docs/en/managed-agents/overview), [environments](https://platform.claude.com/docs/en/managed-agents/environments), [session operations](https://platform.claude.com/docs/en/managed-agents/session-operations).
+
+## The four calls in Go
+
+SDK: `github.com/anthropics/anthropic-sdk-go/v2`, checked at `v2.15.0`. The client reads `ANTHROPIC_API_KEY`. The SDK sends the beta header `managed-agents-2026-04-01` for you.
+
+<Table
+  head={['Step', 'Call', 'You keep']}
+  rows={[
+    ['1. Agent', '`client.Beta.Agents.New(ctx, anthropic.BetaAgentNewParams{...})`', '`agent.ID`, `agent.Version`'],
+    ['2. Environment', '`client.Beta.Environments.New(ctx, anthropic.BetaEnvironmentNewParams{...})`', '`environment.ID`'],
+    ['3. Session', '`client.Beta.Sessions.New(ctx, anthropic.BetaSessionNewParams{...})`', '`session.ID`'],
+    ['4a. Open the stream', '`client.Beta.Sessions.Events.StreamEvents(ctx, session.ID, ...)`', '`stream`'],
+    ['4b. Send the task', '`client.Beta.Sessions.Events.Send(ctx, session.ID, ...)`', ''],
+    ['4c. Read', '`for stream.Next() { stream.Current().AsAny() }` then `stream.Err()`', ''],
+    ['After', '`client.Beta.Sessions.Get(ctx, session.ID, ...)`', '`Status`, `Usage`'],
+  ]}
+/>
+
+Order rule: open the stream, then send. A stream gives only the events that happen after it opens ([session event stream](https://platform.claude.com/docs/en/managed-agents/events-and-streaming)).
+
+## Smallest tool set
+
+All eight tools are on by default: `bash`, `read`, `write`, `edit`, `glob`, `grep`, `web_fetch`, `web_search` ([tools](https://platform.claude.com/docs/en/managed-agents/tools#available-tools)). To give the agent one tool, set the default to off and that tool to on.
+
+```go
+OfAgentToolset20260401: &anthropic.BetaManagedAgentsAgentToolset20260401Params{
+	DefaultConfig: anthropic.BetaManagedAgentsAgentToolsetDefaultConfigParams{
+		Enabled: anthropic.Bool(false),
+	},
+	Configs: []anthropic.BetaManagedAgentsAgentToolConfigParamsUnion{{
+		OfBash: &anthropic.BetaManagedAgentsBashToolConfigParams{Enabled: anthropic.Bool(true)},
+	}},
+},
+```
+
+## Networking
+
+<Table
+  head={['Mode', 'The sandbox can reach']}
+  rows={[
+    ['`limited`', 'Only the hosts in `allowed_hosts`. Add `allow_package_managers` or `allow_mcp_servers` for more. With no hosts listed: nothing.'],
+    ['`unrestricted`', 'Any host, except a general safety blocklist.'],
+  ]}
+/>
+
+- An API request with no `networking` field gets `unrestricted`. Set it each time.
+- A host is a bare name: `api.example.com`. No scheme, port or path. `*.example.com` matches subdomains only.
+- A refused request on port 80 or 443 gets a 403 that names the host.
+- With `limited`, the same list also applies to `web_fetch` and `web_search`.
+
+Source: [networking](https://platform.claude.com/docs/en/managed-agents/environments#networking).
+
+## Events in a simple run
+
+<Table
+  head={['Event', 'Meaning']}
+  rows={[
+    ['`user.message`', 'You sent a task.'],
+    ['`session.status_running`', 'The agent is at work.'],
+    ['`span.model_request_start`, `span.model_request_end`', 'One call to the model. The end event has the token counts.'],
+    ['`agent.tool_use`', 'The model asked for a built-in tool. `Name` and `Input` say which and how.'],
+    ['`agent.tool_result`', 'The tool ran in the sandbox. This is its result.'],
+    ['`agent.message`', 'Text from the model. It arrives whole, after the model call ends.'],
+    ['`session.usage`', 'Usage and list cost so far. Sent just before the session goes idle.'],
+    ['`session.status_idle`', 'The agent stopped and waits. Read `stop_reason`.'],
+    ['`session.error`', 'A problem. Read `error.message`.'],
+    ['`session.status_terminated`', 'The session ended: an error that cannot be recovered, or it was archived.'],
+  ]}
+/>
+
+Stop reasons on `session.status_idle`, from the Go SDK at v2.15.0: `end_turn`, `requires_action`, `retries_exhausted`, `budget_reached`, `refusal`.
+
+Source: [event types](https://platform.claude.com/docs/en/managed-agents/reference#event-types).
+
+## Session statuses
+
+`idle` (waits for input; a new session starts here) · `running` · `rescheduling` (a short error, the service tries again) · `terminated`.
+
+A session that completes its work is `idle`, not `terminated`. Source: [session operations](https://platform.claude.com/docs/en/managed-agents/session-operations).
+
+## Cost and limits
+
+<Table
+  head={['Item', 'Value']}
+  rows={[
+    ['Model tokens', 'The list price of the model.'],
+    ['Running time', '$0.08 for each hour that the session is running.'],
+    ['Web searches', '$10 for each 1,000 searches.'],
+    ['Budget', '`"50"` is 50 US cents. A string of whole cents. Set it when you create the session. You cannot add one later.'],
+    ['At the cap', 'The session goes idle with `budget_reached`. The cost can be a little more than the cap.'],
+    ['Rate limits', '300 create requests and 1,200 read requests each minute, for each organisation.'],
+  ]}
+/>
+
+Sources: [session budgets](https://platform.claude.com/docs/en/managed-agents/budgets), [reference](https://platform.claude.com/docs/en/managed-agents/reference).
+
+<Aside label="Beta">
+
+The service is in beta and Anthropic can change its behaviour between releases. If this page and the docs disagree, the docs are right. Tell Claude, and Claude will correct this page.
+
+</Aside>
+
+Lesson: [your first session](../lessons/0001-your-first-session.mdx).
+
+</Lesson>
