@@ -1,0 +1,216 @@
+---
+courseTitle: Rex
+title: A session from the command line
+description: Build the session of v4.yml with six rex commands, and learn which smug field each command replaces.
+lessonNumber: 2
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+import { PaneMap } from '../assets/PaneMap'
+
+<Lesson
+  win="At the end, six commands build the session that smug start v4 builds, and you know which smug field each command replaces."
+>
+
+## Before you start
+
+<Recall prompt={<p>From lesson 1: write the three levels of Rex, largest first. Then write the four ways in which Rex matches a target, in order.</p>}>
+
+Session, window, block. A window is a tab and a block is a pane.
+
+Rex tries the full ID, then a label, then a position counted from 1, then a short ID (the end of an ID, four characters or more).
+
+</Recall>
+
+## Your smug file, field by field
+
+This is `~/.config/smug/v4.yml`:
+
+```yaml
+session: i4o-v4
+root: ~/Work/v4.i4o.dev
+windows:
+  - name: code
+    layout: even-horizontal
+    commands:
+      - gitty
+    panes:
+      - commands:
+          - vp i
+          - vp run dev
+  - name: agents
+    layout: main-vertical
+    commands:
+      - claude
+```
+
+Three `rex` commands make things ([Shell Scripting](https://www.superlogical.com/rex/docs/automate/shell-scripting)). `rex new` makes a session with one window and one terminal. `rex window new` adds a window to a session. `rex split` splits a block. A fourth command, `rex send`, types into a terminal.
+
+<Table
+  head={['smug field', 'What it means', 'Rex command']}
+  rows={[
+    ['`session: i4o-v4`', 'The name of the session', '`rex new i4o-v4`'],
+    ['`root:`', 'The directory of each pane', '`--cwd DIR` on each command that makes a terminal'],
+    ['`windows: - name: code`', 'A window and its name', '`--window code` on `rex new` for the first window, then `rex window new` for each other one'],
+    ['`panes:`', 'More panes in the window', '`rex split`, one time for each more pane'],
+    ['`commands:`', 'Lines that smug types into the pane', '`rex send`'],
+    ['`layout: even-horizontal`', 'Panes side by side', '`rex split` puts the new block on the right by default'],
+  ]}
+/>
+
+## Two ways to start a program
+
+You can give a command after `--`, as in `rex new work -- htop`. Then the terminal runs that command in place of a shell. The command gets the environment of your login shell, so `PATH` applies. It does not get your interactive configuration, so an alias or a function from `~/.zshrc` does not exist there ([CLI Commands, rex new](https://www.superlogical.com/rex/docs/reference/cli)). When the command exits, the pane closes, unless you add `--keep-open`.
+
+Or you can start a shell and type into it with `rex send`. An alias works, because your shell reads the line. When the program exits, you are back at the prompt. This is what smug does with `commands:`. So this lesson uses `rex send`.
+
+## Do it
+
+Do these steps in a Rex pane. Each command prints an ID or nothing.
+
+<Steps>
+<Step title="See what your commands are">
+
+```sh
+type gitty vp claude
+```
+
+For each name, zsh says if it is an alias, a function or a file. An alias or a function works only when a shell reads the line.
+
+</Step>
+<Step title="Make the session and its first window">
+
+```sh
+rex new i4o-v4 --cwd ~/Work/v4.i4o.dev --window code
+```
+
+The command prints the ID of the new session. The docs do not say if the app moves to the new session. If yours did not, press Cmd+K and pick `i4o-v4` ([Mac Actions](https://www.superlogical.com/rex/docs/reference/mac-actions)).
+
+</Step>
+<Step title="Type into the first pane">
+
+```sh
+rex send -s i4o-v4 -w code $'gitty\n'
+```
+
+`rex send` adds no newline. In zsh, `$'...'` turns `\n` into a real newline, so the shell in that pane runs the line.
+
+</Step>
+<Step title="Add the second pane and type into it">
+
+```sh
+rex split -s i4o-v4 --cwd ~/Work/v4.i4o.dev --label dev
+rex send -s i4o-v4 -b dev $'vp i\nvp run dev\n'
+```
+
+`--label dev` gives the new block a label. The next command uses that label as its target. The two lines go into one shell, so `vp run dev` starts after `vp i` ends. Your YAML does the same.
+
+</Step>
+<Step title="Add the second window">
+
+```sh
+rex window new -s i4o-v4 agents --cwd ~/Work/v4.i4o.dev --focus=false
+rex send -s i4o-v4 -w agents $'claude\n'
+```
+
+`--focus=false` leaves the `code` window in front.
+
+</Step>
+<Step title="Look, from outside">
+
+```sh
+rex window ls -s i4o-v4
+rex capture -s i4o-v4 -b dev --trim
+```
+
+The second command prints what the dev server wrote. You read a pane in a session that you are not looking at.
+
+</Step>
+</Steps>
+
+You now have this, and each part has a name that you gave it.
+
+<PaneMap
+  session="i4o-v4"
+  windows={[
+    { label: 'code', layout: { direction: 'horizontal', before: 'gitty', after: 'vp i\nvp run dev   (label: dev)' } },
+    { label: 'agents', layout: 'claude' },
+  ]}
+/>
+
+<Aside label="Not run by the teacher">
+
+These commands come from the Rex docs. Claude did not run them in Rex. If a command acts on the wrong pane or prints an error, paste the output. `rex help new` and `rex help split` show the options of your installed version.
+
+</Aside>
+
+## Predict, then test
+
+Run the first command one more time:
+
+```sh
+rex new i4o-v4 --cwd ~/Work/v4.i4o.dev --window code
+```
+
+Before you press Enter, write down what you expect: an error, the old session, or a second session. Then run `rex ls`.
+
+After that, run `rex send -s i4o-v4 -w code hello` and read the message and the exit status (`echo $?`). Use lesson 1 to explain what you see. To clean up, end the session that you do not want by its short ID, which `rex ls` prints: `rex kill <short ID>`.
+
+## Keep it as a script
+
+Put the six commands in a file, for example `~/.config/rex/v4.sh`, with `#!/bin/sh` on the first line. End the session with `rex kill i4o-v4`, then run the file. This is `smug start v4` with no smug.
+
+The file has limits. It does not stop when a command fails. It finds the panes by label, and you saw what happens when a label is there two times. And it is one more file for each project, which is the problem that you want to remove. The Rex docs say to use Lua for more than a few commands in sequence ([Shell Scripting](https://www.superlogical.com/rex/docs/automate/shell-scripting)). Lessons 4 and 5 do that.
+
+## Check yourself
+
+<Quiz
+  questions={[
+    {
+      prompt: 'gitty is a zsh alias. Why can rex new x -- gitty fail?',
+      options: [
+        'COMMAND needs an absolute path',
+        'COMMAND skips your interactive configuration',
+        'COMMAND runs on another host',
+      ],
+      answer: 1,
+      why: 'A command after -- gets the environment of your login shell but not the interactive configuration, so aliases and functions from ~/.zshrc are not there.',
+    },
+    {
+      prompt: 'What does rex send add after the text?',
+      options: ['Nothing at all', 'One newline character', 'One Enter key'],
+      answer: 0,
+      why: 'rex send types the text as given. You put a newline in the text, or you run rex send-key enter after it.',
+    },
+    {
+      prompt: 'Which smug field does --cwd replace?',
+      options: ['session', 'layout', 'root'],
+      answer: 2,
+      why: 'root is the directory in which each pane starts. --cwd DIR gives that directory to one new terminal.',
+    },
+    {
+      prompt: 'Two sessions have the label i4o-v4. You run rex kill i4o-v4. What happens?',
+      options: ['Both sessions end', 'Neither session ends', 'One session ends'],
+      answer: 1,
+      why: 'The target is ambiguous. Rex changes nothing, lists the two matches and exits with status 3.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://www.superlogical.com/rex/docs/automate/shell-scripting" title="Rex docs: Shell Scripting">
+
+Read "Keeping Track of IDs" and "Building a Layout". The page shows how a script keeps an ID with `--json` and `jq`. You do not need that today, but it is the reason for the Lua in lesson 4. The commands of this lesson are in [the CLI sheet](../reference/cli.mdx).
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+Next: [lesson 3, your prefix key](./0003-your-prefix-key.mdx).
+
+</Lesson>

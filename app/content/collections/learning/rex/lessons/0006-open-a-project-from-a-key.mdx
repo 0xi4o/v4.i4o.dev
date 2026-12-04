@@ -1,0 +1,252 @@
+---
+courseTitle: Rex
+title: Open a project from a key
+description: Turn the launcher into a custom action with a picker, bind it to your prefix, and repair the actions.lua that you have.
+lessonNumber: 6
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+
+<Lesson
+  win="At the end, Ctrl+A and then O shows a list of your projects, and Enter opens the one that you pick."
+>
+
+## Before you start
+
+<Recall prompt={<p>From lessons 3 and 5: you changed a file in <code>~/.config/rex</code>. Which two commands do you run, in order, and what does each one do? Then: what does <code>check(result, err)</code> in the launcher do, and why does the launcher need it?</p>}>
+
+`rex config check` loads the file, changes nothing and reports errors. `rex config reload` makes the server read the file and tells the app.
+
+A Rex call that fails returns `nil` and a message, and the script goes on. `check` raises the message as an error when the result is `nil`, so the launcher stops at the first step that fails.
+
+</Recall>
+
+## A script and an action
+
+A script is a file that you run with `rex do`. An action is a named Lua function in your config. After a reload you can bind it to a key, find it in the command palette, and run it from the command line ([Custom Actions](https://www.superlogical.com/rex/docs/customize/actions)).
+
+<Table
+  head={['', 'Script', 'Custom action']}
+  rows={[
+    ['Where you write it', 'A `.lua` file in any directory', '`init.lua`, or a file that it loads with `require`'],
+    ['How it starts', '`rex do file.lua`', 'A key, the command palette, or `rex do name`'],
+    ['Who runs the Lua', 'The `rex` command, on your machine', 'The Rex server, which loaded your config'],
+    ['How long it can run', 'To the end of the file', '30 seconds'],
+    ['Can it ask you a question', 'No', 'Yes, with `rex.ui.pick` and `rex.ui.input`'],
+  ]}
+/>
+
+You define an action with `rex.action{ ... }`. Three fields are required: `name`, `title` and `run`. A name has lower-case letters, digits and underscores, and no dot. The names with a dot, such as `pane.split`, belong to the app.
+
+`run` is a function with two parameters. `ctx` says where the action runs: `session_id`, `block_id`, `client_id` and `origin`. `args` is a table of the arguments, and it is a table also when there are none.
+
+## A list to pick from
+
+`rex.ui.pick{ title = ..., items = ... }` shows a list in the app and waits ([Custom UI](https://www.superlogical.com/rex/docs/customize/custom-ui)). An item is a string, or a table with an `id` and, if you want, a `title`, a `subtitle` and an `icon`.
+
+The call returns the `id` of the item that you picked. If you press Escape, it returns `nil` and the reason `"cancelled"`. Other reasons are `"timeout"`, `"no_client"`, `"unsupported"`, `"busy"` and `"failed"`.
+
+A prompt works only in the `run` function of an action, or in a function that `run` calls directly. It does not work in a function that you bind to a key, in an event handler, or at the top level of the config. So the key must run a named action.
+
+## First, the file that you have
+
+<Steps>
+<Step title="Check your old actions.lua">
+
+`rex config check` takes a path, so it can check a file that is not loaded:
+
+```sh
+rex config check ~/.config/rex/actions.lua
+```
+
+Read the message. Open the file at the line that it names.
+
+</Step>
+</Steps>
+
+<Recall prompt={<p>Before you read on: what is wrong at that line? There are two more faults in the same call. Can you find them from what you know of <code>rex.layout.horizontal</code>?</p>}>
+
+The call `rex.layout.horizontal(1,` opens a bracket and never closes it. That is a syntax error, so the whole file fails to load.
+
+The two other faults: `horizontal` takes a ratio and two layouts, and here it gets one. And a window with one pane needs no split. The layout is the block itself: `layout = term("emacsclient -t\n")`.
+
+There was one more reason that the action never ran. `init.lua` was empty, so nothing loaded `actions.lua`.
+
+</Recall>
+
+That file tried to do for one project what your launcher now does for all of them. So you replace its content.
+
+## Write the action
+
+<Steps>
+<Step title="Keep the old file, then write the new one">
+
+Give the old file a different name, for example `actions.old.lua`. Then make a new `~/.config/rex/actions.lua`:
+
+```lua
+-- ~/.config/rex/actions.lua
+-- Custom actions. init.lua loads this file with require("actions").
+
+local projects = require("projects")
+local launcher = require("launcher")
+
+-- A prompt that the person cancelled returns nil and "cancelled". That is not an error.
+-- Other reasons (timeout, no_client, failed) are errors.
+local function answered(value, why)
+  if value == nil and why ~= "cancelled" then
+    error("prompt failed: " .. tostring(why), 0)
+  end
+  return value
+end
+
+local function pick_project()
+  local items = {}
+  for name, project in pairs(projects) do
+    items[#items + 1] = {
+      id = name,
+      title = name,
+      subtitle = project.root,
+      icon = "folder",
+    }
+  end
+  table.sort(items, function(a, b) return a.id < b.id end)
+  return answered(rex.ui.pick{ title = "Open project", items = items })
+end
+
+rex.action{
+  name = "open_project",
+  title = "Open project",
+  description = "Open the Rex session for a project, or make it.",
+  category = "Projects",
+  keywords = { "smug", "session" },
+  args = { project = "string?" },
+  run = function(ctx, args)
+    local name = args.project or pick_project()
+    if name == nil then
+      return
+    end
+    local project = projects[name]
+    if project == nil then
+      error("no project named " .. name, 0)
+    end
+    return launcher.open(project)
+  end,
+}
+```
+
+New Lua: `pairs(table)` goes through all the fields of a table, in no fixed order. That is why the code sorts the items. `items[#items + 1] = x` adds `x` at the end of a list. `rex.ui.pick` returns two values, and `answered(...)` receives both, because a call that is the last argument passes all its results.
+
+`args = { project = "string?" }` says that the action takes one argument, a string, and that it is optional. With the argument, the action opens that project. With no argument, it asks.
+
+</Step>
+<Step title="Load it and bind it">
+
+In `init.lua`, add a second line:
+
+```lua
+require("keys")
+require("actions")
+```
+
+At the end of `keys.lua`, add:
+
+```lua
+-- The project picker.
+key("o", "open_project")
+```
+
+</Step>
+<Step title="Check and reload">
+
+```sh
+rex config check
+rex config reload
+rex actions
+```
+
+`check` must now report 27 bindings and 1 action. `rex actions` lists the actions that the server offers. `open_project` must be in the list.
+
+</Step>
+<Step title="Run it three ways">
+
+From the palette: press Shift+Cmd+P and type "Open project".
+
+From your key: press Ctrl+A, then O. Pick a project. Press Cmd+K to go to its session.
+
+From the command line, with no picker:
+
+```sh
+rex do open_project project=docudex --json
+```
+
+The action returns the table from `launcher.open`, and `rex do` prints it.
+
+</Step>
+</Steps>
+
+<Aside label="If the action does not start from the command line">
+
+The docs say that the app takes actions from the command line only when Remote Control is on in its settings ([Custom Actions](https://www.superlogical.com/rex/docs/customize/actions)). The sentence is about actions that the app does, such as `pane.split`. I do not know if a prompt from `rex do open_project` needs it too. If the picker does not show, turn Remote Control on and try again, then tell Claude what you saw.
+
+</Aside>
+
+## Predict, then test
+
+Add one more project to `projects.lua`. Run `rex config reload`. Press Ctrl+A, then O.
+
+Before you look: is the new project in the list? The docs say that the config file runs from top to bottom on each load. They do not say if a file that `require` loaded is read again. Your test gives the answer. If the project is not in the list, tell Claude, and the next lesson starts with the fix.
+
+## Check yourself
+
+<Quiz
+  questions={[
+    {
+      prompt: 'How long can a custom action run?',
+      options: ['Ten seconds', 'Thirty seconds', 'No limit'],
+      answer: 1,
+      why: 'An action has 30 seconds. The time in which a prompt waits for you does not count.',
+    },
+    {
+      prompt: 'You press Escape in the picker. What does rex.ui.pick return?',
+      options: ['An empty string', 'A raised error', 'nil and "cancelled"'],
+      answer: 2,
+      why: 'A prompt that is cancelled or not answered returns nil and a reason. The code treats "cancelled" as a normal stop and other reasons as errors.',
+    },
+    {
+      prompt: 'Where can rex.ui.pick show its list?',
+      options: ['In a key function', 'In an action\'s run', 'In an event handler'],
+      answer: 1,
+      why: 'A prompt stops the action while it waits. It works in run and in functions that run calls directly, and in no other place.',
+    },
+    {
+      prompt: 'Why is the project argument of the action optional?',
+      options: ['So Rex checks the label', 'So keys run it faster', 'So scripts skip the picker'],
+      answer: 2,
+      why: 'With project=name, the action needs no answer from a person, so a script or an agent can run it.',
+    },
+    {
+      prompt: 'From lesson 4: who runs the Lua of a script that you start with rex do?',
+      options: ['The rex command', 'The Rex server', 'The Rex app'],
+      answer: 0,
+      why: 'A script runs where the rex command runs. The Lua of a custom action runs in the server that loaded your config.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://www.superlogical.com/rex/docs/customize/actions" title="Rex docs: Custom Actions">
+
+Read the sections on arguments, on `ctx` and on errors. Then read [Custom UI](https://www.superlogical.com/rex/docs/customize/custom-ui) for the full list of fields of an item and the rules for where a prompt can run.
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+Next: [lesson 7, worktrees](./0007-worktrees-ask-git.mdx).
+
+</Lesson>

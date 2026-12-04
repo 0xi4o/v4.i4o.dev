@@ -1,0 +1,354 @@
+---
+courseTitle: Rex
+title: 'Worktrees: ask git'
+description: Replace the dir variable of your smug files with a list of worktrees that git gives, and open a session for the one that you pick.
+lessonNumber: 7
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+
+<Lesson
+  win="At the end, you pick kobun, then you pick a worktree from a list that git wrote, and its session opens. You type no dir= value."
+>
+
+## Before you start
+
+<Recall prompt={<p>From lessons 5 and 6: write the fields of one entry in <code>projects.lua</code> and say what a pane is in that file. Then: what does <code>rex.ui.pick</code> return when you pick an item, and what does it return when you press Escape?</p>}>
+
+An entry has `label` (the session label), `root` (the directory) and `windows` (a list). A window has `name` and `panes`. A pane is the text that Rex types into a shell in that pane.
+
+`rex.ui.pick` returns the `id` of the item that you picked. For Escape it returns `nil` and `"cancelled"`.
+
+</Recall>
+
+## What the variable was for
+
+Three of your smug files are for bare clones with worktrees: `kobun.yml`, `watchtower.yml` and `bunko.yml`. This is the top of `kobun.yml`:
+
+```yaml
+session: ${dir}-kobun
+root: ~/Work/kobun/${dir}/
+```
+
+You start it with `smug start kobun dir=main`. smug puts the value in place of `${dir}` ([smug README](https://github.com/ivaaaan/smug)). So you must know the name of each worktree and type it each time. git has that list. This lesson asks git.
+
+## How to run a program from Lua
+
+`rex.exec(argv, opts)` runs a program and waits for it ([Rex Lua API](https://www.superlogical.com/rex/docs/reference/lua)).
+
+<Table
+  head={['Part', 'What it is']}
+  rows={[
+    ['`argv`', 'A list: the program, then each argument. No shell reads it, so `&&`, `|` and `~` mean nothing.'],
+    ['`opts.cwd`', 'The directory in which the program runs.'],
+    ['`opts.timeout`', 'Seconds. After that, Rex stops the program.'],
+    ['Result', 'A table: `ok`, `code`, `stdout`, `stderr`. `ok` is true when the exit status is 0 and there was no timeout.'],
+    ['`nil, err`', 'Only when the program could not start at all.'],
+  ]}
+/>
+
+There are two ways to fail, and you check both. If the program could not start, you get `nil` and a message. If it ran and exited with a status that is not 0, you get a result, and `ok` is false.
+
+## What git prints
+
+Run this in the directory that holds your worktrees. On a bare clone with two worktrees, git prints this:
+
+```text
+$ git worktree list --porcelain
+worktree /Users/i4o/Work/kobun/.bare
+bare
+
+worktree /Users/i4o/Work/kobun/feat-x
+HEAD bfdfc993bb326d9953401f0b22ce99bb7cb2a80c
+branch refs/heads/feat-x
+
+worktree /Users/i4o/Work/kobun/main
+HEAD bfdfc993bb326d9953401f0b22ce99bb7cb2a80c
+branch refs/heads/main
+```
+
+The format has one line for each attribute: a name, one space, a value. `bare` and `detached` are a name with no value. An empty line ends a worktree. The format stays the same across git versions ([git-worktree manual](https://git-scm.com/docs/git-worktree)). The paths above are an example. Yours can differ, and step 1 shows them.
+
+## Do it
+
+<Steps>
+<Step title="Look at your real list">
+
+```sh
+cd ~/Work/kobun
+git worktree list --porcelain
+```
+
+If git says that this is not a repository, the directory that holds your worktrees is not part of the repository. Tell Claude how the directory is laid out, because the `root` of the entry must then point to a different place.
+
+</Step>
+<Step title="Write worktrees.lua">
+
+Make `~/.config/rex/worktrees.lua`:
+
+```lua
+-- ~/.config/rex/worktrees.lua
+-- Asks git for the worktrees of a repository.
+
+local M = {}
+
+-- Runs git in `root` and returns what it printed. Raises an error if git fails.
+local function git(root, args)
+  local argv = { "git" }
+  for _, arg in ipairs(args) do
+    argv[#argv + 1] = arg
+  end
+  local result, err = rex.exec(argv, { cwd = root, timeout = 20 })
+  if result == nil then
+    error(err, 0)
+  end
+  if not result.ok then
+    error("git " .. table.concat(args, " ") .. ": " .. result.stderr, 0)
+  end
+  return result.stdout
+end
+
+-- Parses the text of `git worktree list --porcelain`.
+-- Each worktree is a group of lines. An empty line ends a group.
+function M.parse(text)
+  local list = {}
+  local current = nil
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    if line == "" then
+      if current ~= nil then
+        list[#list + 1] = current
+        current = nil
+      end
+    else
+      current = current or {}
+      local name, value = line:match("^(%S+) ?(.*)$")
+      if name == "worktree" then
+        current.path = value
+      elseif name == "branch" then
+        current.branch = (value:gsub("^refs/heads/", ""))
+      elseif name == "bare" then
+        current.bare = true
+      elseif name == "detached" then
+        current.detached = true
+      end
+    end
+  end
+  if current ~= nil then
+    list[#list + 1] = current
+  end
+  return list
+end
+
+-- Returns the worktrees you can work in: { path, dir, branch }.
+-- The bare repository is in git's list, but it has no files to edit, so it is left out.
+function M.list(root)
+  local usable = {}
+  local text = git(root, { "worktree", "list", "--porcelain" })
+  for _, worktree in ipairs(M.parse(text)) do
+    if not worktree.bare then
+      worktree.dir = worktree.path:match("([^/]+)/?$")
+      usable[#usable + 1] = worktree
+    end
+  end
+  return usable
+end
+
+return M
+```
+
+`git` checks the two ways to fail. `parse` reads the text line by line and starts a new table at each group.
+
+The new Lua is patterns. They are Lua's small form of regular expressions. `%S+` is one or more characters that are not spaces. `(.*)` captures the rest. `[^/]+` is one or more characters that are not `/`. `text:gmatch(pattern)` gives each match in a loop, and `line:match(pattern)` gives the captures of one match. `gsub` replaces text and returns two values: the new string and a count. The brackets round `(value:gsub(...))` keep only the first.
+
+</Step>
+<Step title="Test it alone">
+
+Make `~/.config/rex/scripts/try-worktrees.lua`:
+
+```lua
+package.path = os.getenv("HOME") .. "/.config/rex/?.lua;" .. package.path
+return require("worktrees").list(os.getenv("HOME") .. "/Work/kobun")
+```
+
+```sh
+rex do ~/.config/rex/scripts/try-worktrees.lua --json
+```
+
+You must see one item for each worktree, with `path`, `dir` and `branch`, and no item for the bare repository. Compare with step 1.
+
+</Step>
+<Step title="Add kobun to the data">
+
+In `projects.lua`, add an entry. Two things are new: `worktrees = true`, and a label with `%s` in it.
+
+```lua
+  -- Worktree projects. smug used ${dir} for these.
+  kobun = {
+    label = "%s-kobun",
+    root = home .. "/Work/kobun",
+    worktrees = true,
+    windows = {
+      { name = "code", panes = { "gitty https://github.com/aureliushq/kobun", "vp i\nvp run dev" } },
+      { name = "agents", panes = { "claude" } },
+    },
+  },
+```
+
+`root` is now the directory that holds the worktrees. `string.format("%s-kobun", "main")` gives `main-kobun`, which is the label that your YAML made.
+
+</Step>
+<Step title="Teach the action to ask a second question">
+
+In `actions.lua`, add one `require` at the top:
+
+```lua
+local worktrees = require("worktrees")
+```
+
+Add this function after `pick_project`:
+
+```lua
+-- Returns the path of the worktree that the person picked.
+local function pick_worktree(project)
+  local items = {}
+  for _, worktree in ipairs(worktrees.list(project.root)) do
+    items[#items + 1] = {
+      id = worktree.path,
+      title = worktree.dir,
+      subtitle = worktree.branch or "detached",
+      icon = "branch",
+    }
+  end
+  return answered(rex.ui.pick{ title = "Worktree", items = items })
+end
+```
+
+Then replace the `args` line and the `run` function of the action:
+
+```lua
+  args = { project = "string?", worktree = "string?" },
+  run = function(ctx, args)
+    local name = args.project or pick_project()
+    if name == nil then
+      return
+    end
+    local project = projects[name]
+    if project == nil then
+      error("no project named " .. name, 0)
+    end
+
+    if not project.worktrees then
+      return launcher.open(project)
+    end
+
+    local path
+    local dir = args.worktree
+    if dir ~= nil then
+      path = project.root .. "/" .. dir
+    else
+      path = pick_worktree(project)
+      if path == nil then
+        return
+      end
+      dir = path:match("([^/]+)/?$")
+    end
+
+    return launcher.open(project, {
+      root = path,
+      label = string.format(project.label, dir),
+    })
+  end,
+```
+
+The launcher does not change. In lesson 5 you gave `open` a second parameter, `opts`, with a `root` and a `label` that replace the values of the entry. The action now uses it.
+
+</Step>
+<Step title="Check, reload, open">
+
+```sh
+rex config check
+rex config reload
+```
+
+Press Ctrl+A, then O. Pick `kobun`. A second list shows your worktrees with their branches. Pick one. Press Cmd+K: a session with a label such as `main-kobun` is there, and its panes are in that worktree.
+
+With no picker:
+
+```sh
+rex do open_project project=kobun worktree=main --json
+```
+
+</Step>
+<Step title="Your turn: watchtower and bunko">
+
+Port `watchtower.yml` and `bunko.yml`. Their labels differ: `%s-watchtower` and `bunko-%s`. Both have a `before_start` line that starts two containers. Leave that out today and start the containers by hand. Lesson 8 adds it.
+
+</Step>
+</Steps>
+
+<Aside label="Where this code runs">
+
+The Lua of an action runs in the Rex server. So `rex.exec` in an action starts `git` from the server, and it finds `git` on the `PATH` of the server. That `PATH` can be shorter than the one in your shell. `git` is in a system directory on most Macs, so this lesson should work. If the second list fails with a message that `git` was not found, tell Claude. Lesson 8 has the full answer, because `docker` and `just` need it.
+
+Claude ran `worktrees.lua` on Lua 5.1 against a real bare clone with git 2.43, with a stand-in for `rex.exec`. The parser is tested. The call to Rex is not.
+
+</Aside>
+
+## Check yourself
+
+<Quiz
+  questions={[
+    {
+      prompt: 'rex.exec runs git, and git exits with status 128. What does your code get?',
+      options: [
+        'nil and an error message',
+        'A result; ok is false',
+        'A raised error with stderr',
+      ],
+      answer: 1,
+      why: 'An exit status that is not 0 is not an error for rex.exec. You get a result and you check ok. nil and a message mean that the program could not start.',
+    },
+    {
+      prompt: 'In the porcelain format, what ends the lines of one worktree?',
+      options: ['An empty line', 'A HEAD line', 'A bare line'],
+      answer: 0,
+      why: 'Each attribute has a line, and an empty line ends the worktree.',
+    },
+    {
+      prompt: 'What does string.format("%s-kobun", "main") return?',
+      options: ['kobun-main', '%s-kobun-main', 'main-kobun'],
+      answer: 2,
+      why: 'The value goes in place of %s. That gives the label that your smug file made from ${dir}-kobun.',
+    },
+    {
+      prompt: 'One argument of rex.exec is the text a && b. How does Rex treat it?',
+      options: ['As two shell commands', 'As one plain argument', 'As a syntax error'],
+      answer: 1,
+      why: 'rex.exec uses no shell. To get shell syntax, you run a shell: { "sh", "-c", line }.',
+    },
+    {
+      prompt: 'From lesson 6: where can a prompt such as rex.ui.pick run?',
+      options: ['In top-level config code', 'In any Lua script', 'In an action\'s run'],
+      answer: 2,
+      why: 'In the run function of an action and in functions that it calls directly. pick_worktree is such a function.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://git-scm.com/docs/git-worktree" title="git-worktree manual">
+
+Read the part on `list` and the section "Porcelain Format". Then read the first paragraphs on `add`. Lesson 8 uses them. For `rex.exec`, the section "Running Commands" of the [Rex Lua API reference](https://www.superlogical.com/rex/docs/reference/lua) has each option and each field of the result.
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+Next: [lesson 8, a new worktree, set up and running](./0008-a-new-worktree-set-up-and-running.mdx).
+
+</Lesson>

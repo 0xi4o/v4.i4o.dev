@@ -1,0 +1,83 @@
+---
+courseTitle: Rex
+title: Glossary
+description: The words of Rex that this course uses, each with its tmux or smug word.
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside } from '../assets/Lesson'
+import { Table } from '../assets/Table'
+
+<Lesson kicker="Reference" title="Glossary" win="One meaning for each word. The lessons use these words and no others.">
+
+## The parts
+
+<Table
+  head={['Word', 'Meaning', 'tmux or smug word']}
+  rows={[
+    ['Server', 'The program that runs your shells and the programs in them. It keeps them when no app is connected. Rex for Mac runs one for you.', 'tmux server'],
+    ['Client', 'A program that connects to a server: the Rex app, or the `rex` command.', 'tmux client'],
+    ['App', 'Rex for Mac. It draws the terminals and takes your keys.', 'Ghostty, with tmux attached'],
+    ['Host', 'A Rex server on a different machine, with a label. Not in a lesson yet.', 'An SSH host with tmux on it'],
+    ['Session', 'A group of related work, such as one project. It runs if you look at it or not.', 'Session. `session:` in smug.'],
+    ['Window', 'One tab of a session. It holds a layout.', 'Window. An item under `windows:`.'],
+    ['Tab', 'What the app shows for a window. The same thing as a window.', 'Window'],
+    ['Block', 'One part of a layout. Today each block is a terminal.', 'Pane. An item under `panes:`.'],
+    ['Pane', 'What the app shows for a block. The same thing as a block.', 'Pane'],
+    ['Layout', 'How the blocks of a window are placed: one block, or a split of two layouts.', '`layout:` in smug'],
+    ['Flavor', 'The kind of a block. `com.superlogical.terminal.shell` is a terminal that runs a shell.', 'None'],
+  ]}
+/>
+
+## How you name a part
+
+<Table
+  head={['Word', 'Meaning', 'tmux word']}
+  rows={[
+    ['ID', 'The name that Rex gives a session, window or block. It does not change. Example: `block:01a10e00-729d-7c38-90f7-d6568611b1c4`.', '`$1`, `@2`, `%3`'],
+    ['Short ID', 'The end of an ID, four characters or more. Lists print it.', 'None'],
+    ['Label', 'A name that you give. It can change, and two things can have the same one.', 'Session name, window name, pane title'],
+    ['Position', 'The place in the order, counted from 1. For a window, its place in the tab order.', 'Window index'],
+    ['Target', 'What you give a command to say which part you mean. Rex tries the full ID, then the label, then the position, then the short ID.', '`-t session:window.pane`'],
+    ['Context', 'What a command acts on when you give no target: the terminal that you typed it in, and its session.', 'The current pane'],
+  ]}
+/>
+
+## Keys and config
+
+<Table
+  head={['Word', 'Meaning', 'tmux word']}
+  rows={[
+    ['Config file', '`~/.config/rex/init.lua`. Lua. The server reads it when you run `rex config reload`.', '`tmux.conf`'],
+    ['Action', 'A named thing that Rex can do. A name with a dot, such as `pane.split`, belongs to the app.', 'A tmux command'],
+    ['Custom action', 'An action that you define in Lua with `rex.action`. Its name has no dot.', 'A `run-shell` binding'],
+    ['Binding', 'A key, or a key sequence, tied to an action or a Lua function with `rex.bind`.', '`bind-key`'],
+    ['Key sequence', 'Two or more keys, one after the other, joined with `>`. `ctrl+a>c`.', 'Prefix, then a key'],
+    ['Key mode', 'A named set of bindings that apply only while the mode is on. Not in a lesson yet.', 'Key table'],
+    ['Command palette', 'The search box for actions in the app. Shift+Cmd+P.', '`prefix :`'],
+    ['Copy mode', 'The mode in which you move in the scrollback and select text with the keyboard.', 'Copy mode'],
+  ]}
+/>
+
+## Lua
+
+<Table
+  head={['Word', 'Meaning']}
+  rows={[
+    ['Script', 'A `.lua` file that you run with `rex do`. It runs where the `rex` command runs.'],
+    ['Module', 'A Lua file that ends with `return value`. A different file gets the value with `require("name")`.'],
+    ['Call', 'A request to the server from Lua, such as `rex.session.new_window{ ... }`. It returns a result, or `nil` and a message.'],
+    ['Prompt', 'A question that an action asks you in the app: `rex.ui.pick` or `rex.ui.input`.'],
+    ['Entry', 'One project in `projects.lua`: `label`, `root`, `windows`, and for some `worktrees`, `before_start`, `setup`.'],
+    ['Launcher', '`launcher.lua`. Its function `open` builds a session from an entry.'],
+  ]}
+/>
+
+<Aside label="Sources">
+
+[What's Rex](https://www.superlogical.com/rex/docs/what-is-rex), [The CLI](https://www.superlogical.com/rex/docs/automate/cli), [Configuration File](https://www.superlogical.com/rex/docs/customize/config), [Key Sequences](https://www.superlogical.com/rex/docs/customize/key-sequences), [Key Modes](https://www.superlogical.com/rex/docs/customize/key-modes), [Custom Actions](https://www.superlogical.com/rex/docs/customize/actions). The last two rows of the Lua table are words of this course, not of Rex.
+
+</Aside>
+
+</Lesson>

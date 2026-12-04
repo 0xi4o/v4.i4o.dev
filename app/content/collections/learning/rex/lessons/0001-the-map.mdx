@@ -1,0 +1,227 @@
+---
+courseTitle: Rex
+title: The map
+description: What Rex is, the names of its parts, and how a command finds the part that it acts on.
+lessonNumber: 1
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+import { PaneMap } from '../assets/PaneMap'
+
+<Lesson
+  win="At the end, you can point at any part of your Rex screen, say its Rex name, and reach it from the command line."
+>
+
+## Why this comes first
+
+In tmux you write `-t session:window.pane` to say what a command acts on. Rex has the same need. Each `rex` command and each Lua call in this course acts on a target. This lesson gives you the names of the parts and the rules for a target. The lessons after it use both.
+
+## One program in place of two
+
+Today three programs do your terminal work. Ghostty draws the terminal. tmux keeps your programs running and splits the screen. smug builds a tmux session from a YAML file.
+
+Rex is a terminal with two parts: an app, built on the libghostty core, and a multiplexer ([What's Rex](https://www.superlogical.com/rex/docs/what-is-rex)). The multiplexer is the Rex server. It runs your shells and the programs in them, and it keeps them running when no app is connected. Rex for Mac runs a server for you. The app is a client of that server. The `rex` command is a client too.
+
+<Table
+  head={['Job', 'Today', 'In Rex']}
+  rows={[
+    ['Draw the terminal', 'Ghostty', 'The Rex app'],
+    ['Keep programs running, split the screen', 'The tmux server', 'The Rex server'],
+    ['Change things from a script', '`tmux` commands', 'The `rex` command, and Lua'],
+    ['Build the windows of a project', 'smug and a YAML file', 'Lua (lessons 4 to 8)'],
+    ['Your keys', '`tmux.conf`', '`~/.config/rex/init.lua` (lesson 3)'],
+  ]}
+/>
+
+## Three levels
+
+Rex groups your work on three levels ([What's Rex](https://www.superlogical.com/rex/docs/what-is-rex#sessions-windows-and-blocks)). You know all three from tmux.
+
+<Table
+  head={['Rex name', 'What it is', 'tmux name', 'In a smug file']}
+  rows={[
+    ['Session', 'A group of related work, such as one project. It runs if you look at it or not.', 'Session', '`session:`'],
+    ['Window', 'A tab in a session. It holds a layout of blocks.', 'Window', 'An item under `windows:`'],
+    ['Block', 'A pane in a window. Today each block is a terminal.', 'Pane', 'An item under `panes:`'],
+  ]}
+/>
+
+Rex has two words for the second and third level. Commands and Lua say window and block. The app says tab and pane. In this course, a command or a field name uses the first pair, and a sentence about what you see uses the second pair.
+
+Here is the session that your `v4.yml` makes, drawn with the Rex names.
+
+<PaneMap
+  session="i4o-v4"
+  windows={[
+    { label: 'code', layout: { direction: 'horizontal', before: 'gitty', after: 'vp i\nvp run dev' } },
+    { label: 'agents', layout: 'claude' },
+  ]}
+  caption="One session, two windows, three blocks."
+/>
+
+## IDs, labels and targets
+
+Each session, window and block has an ID that does not change. Each can also have a label that you choose. A target is the text that you give a command to say which one you mean. Rex tries to match a target in this order and stops at the first kind that matches ([The CLI, targets](https://www.superlogical.com/rex/docs/automate/cli)):
+
+1. The full ID, for example `session:01a10cf3-2655-7e48-9b9c-43dd6612bef5`.
+2. A label. Upper case and lower case are the same.
+3. A position, counted from 1. For a window, the position is its place in the tab order.
+4. A short ID: the end of an ID, four characters or more.
+
+Three options carry a target: `-s` for a session, `-w` for a window, `-b` for a block. With none of them, a command acts on the terminal that you typed it in, and on that terminal's session.
+
+If a target matches two things, the command changes nothing, lists the matches, and exits with status 3. Two things can have the same label, and a label can change. So a label is good for work at the keyboard, and an ID is the safe choice in a script.
+
+## Do it
+
+<Steps>
+<Step title="Find the rex command">
+
+Open Rex. In a pane, run:
+
+```sh
+which rex
+echo "$REX_BIN_DIR"
+```
+
+Rex puts `REX_BIN_DIR` at the front of `PATH` in each terminal that it opens. Your shell start-up files run after that and can put other directories in front. If `which rex` prints nothing, add this to `~/.zshrc` and open a new pane ([The CLI, PATH set-up](https://www.superlogical.com/rex/docs/automate/cli)):
+
+```sh
+if [ -n "$REX_BIN_DIR" ]; then
+    export PATH="$REX_BIN_DIR:$PATH"
+fi
+```
+
+</Step>
+<Step title="Make a session to practise in">
+
+Press Cmd+N for a new session ([Mac Actions](https://www.superlogical.com/rex/docs/reference/mac-actions)). Do the next steps there, so that the labels of your real work stay as they are.
+
+</Step>
+<Step title="Look at what is there">
+
+```sh
+rex ls
+rex session inspect
+rex block inspect
+echo "$REX_BLOCK"
+```
+
+`rex ls` lists your sessions. The two `inspect` commands show the session and the block that you are in. `REX_BLOCK` holds the ID of the terminal's own block. Find that ID in the output of `rex block inspect`.
+
+</Step>
+<Step title="Make a second window and a second pane">
+
+Press Cmd+T for a new tab. Press Cmd+D to split the pane to the right ([Mac Actions](https://www.superlogical.com/rex/docs/reference/mac-actions)). Then run:
+
+```sh
+rex window ls
+rex block ls
+```
+
+Count the lines. They must agree with what you see.
+
+</Step>
+<Step title="Give labels">
+
+```sh
+rex session rename scratch
+rex window rename notes
+rex block rename left
+```
+
+Each command acts on the session, window or block that you typed it in. Run `rex ls` and `rex block ls` again and find the labels.
+
+</Step>
+<Step title="Reach a pane by its label">
+
+Move to the other pane (Cmd+]). From there, type into the pane with the label `left`, and read its screen:
+
+```sh
+rex send -b left 'echo hello from the other pane'
+rex send-key -b left enter
+rex capture -b left --trim
+```
+
+`rex send` types the text and does not press Enter. `rex send-key` presses a key. `rex capture` prints the screen of a block ([Shell Scripting](https://www.superlogical.com/rex/docs/automate/shell-scripting)).
+
+</Step>
+<Step title="Predict, then test">
+
+In the pane `left`, start `top`. Before you do the next part, write down your answer: if you quit the Rex app now, does `top` stop?
+
+Quit the app with Cmd+Q. Open it again. Look at the pane.
+
+</Step>
+</Steps>
+
+<Aside label="What the docs say">
+
+Sessions run on the server, so they keep running when you disconnect. When an app restarts, your sessions come back with their history ([Session Restore](https://www.superlogical.com/rex/docs/features/session-restore)). This is the job that `tmux attach` did. If `top` did stop on your machine, tell Claude. That is a fact about your set-up that the next lessons need.
+
+</Aside>
+
+## Check yourself
+
+<Recall prompt={<p>Look at your Rex window. Write its parts as a tree: the session, each window in it, each block in each window. Use the labels that you gave.</p>}>
+
+Your tree must agree with these three commands. Run them and compare.
+
+```sh
+rex ls
+rex window ls
+rex block ls
+```
+
+</Recall>
+
+<Quiz
+  questions={[
+    {
+      prompt: 'Which part of Rex keeps your programs running when the app is closed?',
+      options: ['The Rex app', 'The Rex server', 'The rex command'],
+      answer: 1,
+      why: 'The server runs your shells and programs and keeps them when no app is connected. The app and the rex command are clients.',
+    },
+    {
+      prompt: 'In which order does Rex try to match a target?',
+      options: [
+        'Label, position, short ID, full ID',
+        'Position, label, full ID, short ID',
+        'Full ID, label, position, short ID',
+      ],
+      answer: 2,
+      why: 'Full ID first, then label, then position, then short ID. Rex stops at the first kind that matches.',
+    },
+    {
+      prompt: 'Two blocks have the label logs. You run rex send -b logs hello. What happens?',
+      options: ['Both blocks get the text', 'The first block gets it', 'Nothing changes; exit status 3'],
+      answer: 2,
+      why: 'A target that matches two things is ambiguous. The command changes nothing, lists the matches and exits with status 3.',
+    },
+    {
+      prompt: 'What does tmux call the thing that Rex calls a block?',
+      options: ['A pane', 'A window', 'A session'],
+      answer: 0,
+      why: 'A block is a pane in a window. Today each block is a terminal.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://www.superlogical.com/rex/docs/what-is-rex" title="Rex docs: What's Rex">
+
+Short. Read the two sections "The Server and the Apps" and "Sessions, Windows and Blocks". Then keep [the glossary](../reference/glossary.mdx) and [the tmux and smug map](../reference/tmux-and-smug-to-rex.mdx) open for the next lessons.
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+Next: [lesson 2, a session from the command line](./0002-a-session-from-the-command-line.mdx).
+
+</Lesson>

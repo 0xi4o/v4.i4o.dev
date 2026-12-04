@@ -1,0 +1,124 @@
+---
+courseTitle: Rex
+title: The rex command
+description: Targets, the commands that this course uses, and the exit statuses. One page.
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside } from '../assets/Lesson'
+import { Table } from '../assets/Table'
+
+<Lesson kicker="Reference" title="The rex command" win="The commands of lessons 1 to 3 and the rules for a target.">
+
+## Targets
+
+Taught in [lesson 1](../lessons/0001-the-map.mdx).
+
+<Table
+  head={['Option', 'Selects', 'With no option']}
+  rows={[
+    ['`-s`, `--session`', 'A session. A full block ID also works: it means the session of that block.', 'The session of the terminal that you typed in'],
+    ['`-w`, `--window`', 'A window in the session', 'The window of the terminal that you typed in'],
+    ['`-b`, `--block`', 'A block', 'The terminal that you typed in (`$REX_BLOCK`)'],
+    ['`-C`, `--client`', 'A client, such as your app', '`$REX_CLIENT`'],
+    ['`-S`, `--server`', 'A server, by host label or address', '`$REX_SERVER`'],
+  ]}
+/>
+
+Rex matches a target in this order and stops at the first kind that matches:
+
+1. Full ID
+2. Label (upper and lower case are the same)
+3. Position, from 1
+4. Short ID: the end of an ID, four characters or more
+
+A target that matches two things changes nothing. The command lists the matches and exits with status 3.
+
+## Look
+
+<Table
+  head={['Command', 'Shows']}
+  rows={[
+    ['`rex ls`', 'Your sessions. `--json` gives full IDs.'],
+    ['`rex session inspect`', 'One session and the clients on it'],
+    ['`rex window ls`', 'The windows of a session. `-A` for all sessions.'],
+    ['`rex block ls`', 'The blocks. `-A` for all sessions.'],
+    ['`rex block inspect`', 'One block and its methods'],
+    ['`rex client ls`', 'The connected clients and their labels'],
+    ['`rex whoami`', 'You, the server, and where you are in Rex'],
+    ['`rex capture -b T --trim`', 'The screen and scrollback of a block. `--unwrap` joins wrapped lines.'],
+    ['`rex events -s S`', 'Events as they happen. Ctrl+C stops it.'],
+  ]}
+/>
+
+## Make and change
+
+Taught in [lesson 2](../lessons/0002-a-session-from-the-command-line.mdx).
+
+<Table
+  head={['Command', 'Does']}
+  rows={[
+    ['`rex new LABEL --cwd DIR --window W`', 'Makes a session with one window and one terminal. Prints its ID.'],
+    ['`rex window new -s S LABEL --cwd DIR`', 'Adds a window. `--focus=false` leaves the active window as it is.'],
+    ['`rex split -s S --cwd DIR --label L`', 'Splits a block. New block on the right. `--split=below`, `--ratio 30`.'],
+    ['`rex run -s S --label L -- CMD`', 'Runs a command in a new block, in a new window by default.'],
+    ['`... -- CMD`', 'On `new`, `window new`, `split`, `run`: the terminal runs CMD in place of a shell. No aliases. `--keep-open` keeps the pane after CMD exits.'],
+    ["`rex send -b T $'text\\n'`", 'Types text. Adds no newline.'],
+    ['`rex send-key -b T enter`', 'Presses keys. Same key names as bindings: `ctrl+c`, `shift+left`.'],
+    ['`rex session rename L`, `rex window rename L`, `rex block rename L`', 'Sets a label'],
+    ['`rex focus left`, `rex focus 2`', 'Moves focus by direction, or to a block or window'],
+    ['`rex zoom -b T`', 'Makes a block fill its window, or puts it back'],
+    ['`rex window close W`, `rex block close T`', 'Closes a window or a block'],
+    ['`rex kill S`', 'Ends a session and each program in it'],
+    ['`rex wait T --for 10m`', 'Waits for a block, window or session to end'],
+  ]}
+/>
+
+Add `--json` to a command that makes something, and it prints IDs for a script to keep: `.session_id` from `rex new`, `.block_ids[0]` from `rex split` and `rex run`.
+
+## Config, keys and Lua
+
+Taught in [lesson 3](../lessons/0003-your-prefix-key.mdx) and [lesson 4](../lessons/0004-your-first-lua-script.mdx).
+
+<Table
+  head={['Command', 'Does']}
+  rows={[
+    ['`rex config check [PATH]`', 'Loads the config file, or the file at PATH. Changes nothing. Reports bindings, modes, actions, errors.'],
+    ['`rex config reload`', 'Makes the server read the config file again. Run it on the machine of the server.'],
+    ['`rex keymap`', 'Shows what the running server has for each key: key, action, arguments, source.'],
+    ['`rex actions`', 'Lists the custom actions and the actions of each block type. With `-C CLIENT`: the actions of that app.'],
+    ['`rex do file.lua key=value`', 'Runs a Lua script. The script reads the pairs from `rex.args`.'],
+    ["`rex do -e 'return ...'`", 'Runs one line of Lua.'],
+    ['`rex do name key=value`', 'Runs an action by name.'],
+    ['`rex api describe METHOD`', 'Shows the arguments and the output of a server method.'],
+    ['`rex api list`', 'Lists each server method.'],
+    ['`rex help`, `rex help COMMAND`', 'The commands and options of your installed version.'],
+  ]}
+/>
+
+`rex do` treats its first value as a file if it ends in `.lua` or has a `/` in it. If not, the value is the name of an action.
+
+## Exit statuses
+
+<Table
+  head={['Status', 'Meaning']}
+  rows={[
+    ['0', 'It worked'],
+    ['1', 'It failed'],
+    ['2', 'The command line is not valid'],
+    ['3', 'The target was not found, or it matches two things'],
+    ['4', 'The server cannot be reached'],
+    ['130', 'Interrupted'],
+  ]}
+/>
+
+`rex wait` and `rex run --wait` exit with the status of the program that they waited for.
+
+<Aside label="Sources">
+
+[The CLI](https://www.superlogical.com/rex/docs/automate/cli), [Shell Scripting](https://www.superlogical.com/rex/docs/automate/shell-scripting), [CLI Commands](https://www.superlogical.com/rex/docs/reference/cli), [Configuration File](https://www.superlogical.com/rex/docs/customize/config), [Lua Scripts](https://www.superlogical.com/rex/docs/automate/lua-scripts). Read on 2026-12-04. Not run by the teacher. `rex help` is the authority for your version.
+
+</Aside>
+
+</Lesson>

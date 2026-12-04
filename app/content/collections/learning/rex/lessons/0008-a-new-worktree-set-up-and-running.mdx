@@ -1,0 +1,305 @@
+---
+courseTitle: Rex
+title: A new worktree, set up and running
+description: Type a new name in the picker. Rex makes the worktree, runs its set-up, starts its services and opens its session.
+lessonNumber: 8
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+
+<Lesson
+  win="At the end, you type a new name in the worktree list and get a worktree, its set-up done, its services started and its session open."
+>
+
+## Before you start
+
+<Recall prompt={<p>From lesson 7: <code>rex.exec</code> can fail in two ways. Write both, and what your code gets in each. Then write the porcelain lines that git prints for one worktree at <code>~/Work/kobun/main</code> on the branch <code>main</code>.</p>}>
+
+The program could not start: you get `nil` and a message. The program ran and exited with a status that is not 0: you get a result table, and `ok` is false.
+
+```text
+worktree /Users/i4o/Work/kobun/main
+HEAD <the commit>
+branch refs/heads/main
+```
+
+An empty line ends the group.
+
+</Recall>
+
+## Three kinds of work
+
+When you open a project by hand, you do three kinds of thing. Each has a place in Rex.
+
+<Table
+  head={['Kind of work', 'Example from your files', 'Where it goes']}
+  rows={[
+    ['Quick, and it must finish before the session starts', '`docker start postgres redis`', '`rex.exec`, before the session is made. Fields `before_start` and `setup`.'],
+    ['Slow, or you want to watch it', '`vp i`, `vp run dev`, `just server-dev`', 'Text for a pane. Field `panes`.'],
+    ['A question for you', 'Which worktree?', '`rex.ui.pick`'],
+  ]}
+/>
+
+Two facts make this split. An action has 30 seconds, so a long install cannot run in `rex.exec` in an action ([Custom Actions](https://www.superlogical.com/rex/docs/customize/actions)). And all panes of a session start at almost the same time, so one pane cannot wait for a different pane. The lines in one pane do run in order. Your YAML uses that when it puts `vp i` and `vp run dev` in the same pane.
+
+So the entry gets two new fields. `before_start` is a list of quick shell lines that run each time a session is made. It is the `before_start:` of smug. `setup` is a list of quick shell lines that run one time, in a worktree that you made a moment before.
+
+## Three small things to know
+
+### A typed name
+
+With `allow_other = true`, the picker also takes text that is not in the list. Then `rex.ui.pick` returns a table, `{ text = "..." }`, in place of an `id` ([Custom UI](https://www.superlogical.com/rex/docs/customize/custom-ui)). An `id` is a string. So `type(choice) == "table"` tells the two apart.
+
+### git makes the branch
+
+`git worktree add <path>`, with no branch named, uses a branch whose name is the last part of the path. If there is no branch with that name, git makes it from `HEAD`. If there is one, and no other worktree has it checked out, git checks it out in the new worktree ([git-worktree manual](https://git-scm.com/docs/git-worktree)). So one command, `git worktree add fix-nav`, does the two usual cases. To start from a branch that is only on a remote, the manual has the `--guess-remote` option.
+
+### A login shell for PATH
+
+`rex.exec` uses no shell, and it finds a program on the `PATH` of the process that runs the Lua. For an action, that process is the Rex server. Your shell has a longer `PATH`, with Homebrew, `docker` and `just` on it.
+
+`/bin/zsh -lc "line"` runs one line in a login shell. A login shell reads `~/.zprofile`, which is where the Homebrew installer tells you to put its `PATH` line. It does not read `~/.zshrc`. If a tool is on your `PATH` only because of a line in `~/.zshrc`, the login shell does not find it. Step 1 shows what the server sees.
+
+## Do it
+
+<Steps>
+<Step title="See what the server sees">
+
+Add this action at the end of `actions.lua`. It is a test tool. Remove it after the lesson if you want.
+
+```lua
+rex.action{
+  name = "where",
+  title = "Where are my tools",
+  category = "Projects",
+  run = function(ctx, args)
+    local direct = rex.exec({ "sh", "-c", "echo $PATH" })
+    local login = rex.exec({ "/bin/zsh", "-lc", "command -v git docker just; echo $PATH" })
+    return { direct = direct.stdout, login = login.stdout }
+  end,
+}
+```
+
+```sh
+rex config reload
+rex do where --json
+```
+
+`direct` is the `PATH` that `rex.exec` has in an action. `login` has one line with the full path of each tool that the login shell found, then its `PATH`. A tool that it did not find has no line. If `docker` or `just` is not in the list, put the line that adds its directory to `PATH` in `~/.zprofile`, or write the full path of the tool in `projects.lua`.
+
+</Step>
+<Step title="Add run_lines to the launcher">
+
+In `launcher.lua`, add this function above `M.open`:
+
+```lua
+-- Runs quick shell lines and stops at the first failure.
+-- A login shell (-l) reads your PATH, so `docker` and `just` are found.
+function M.run_lines(lines, cwd)
+  for _, line in ipairs(lines or {}) do
+    local result = check(rex.exec({ "/bin/zsh", "-lc", line }, { cwd = cwd, timeout = 20 }))
+    if not result.ok then
+      error(line .. ": " .. result.stderr, 0)
+    end
+  end
+end
+```
+
+In `M.open`, add one line between the `find_session` block and the `session.create` call:
+
+```lua
+  M.run_lines(project.before_start, root)
+```
+
+The place of that line matters. It runs after the check for a session that is there, so it does not run again for a session that you have. It runs before `session.create`, so a failure leaves no half-made session.
+
+</Step>
+<Step title="Add add to worktrees.lua">
+
+Above the last line, `return M`:
+
+```lua
+-- Makes a worktree in `root/name`. Git makes a branch with the same name
+-- if there is none. Returns the path of the worktree.
+function M.add(root, name)
+  git(root, { "worktree", "add", name })
+  return root .. "/" .. name
+end
+```
+
+</Step>
+<Step title="Put the new fields in the data">
+
+In `projects.lua`, add `before_start` to the two entries whose YAML has it:
+
+```lua
+    before_start = { "docker start postgres redis" },
+```
+
+Then think about one project, for example `kobun`. What do you do by hand in a new worktree before the dev server can start? Write those commands down. Use the table at the top to sort them. A quick one that must come first goes in `setup`. A slow one goes at the start of a pane. For example, if you copy an env file from the `main` worktree, the entry gets:
+
+```lua
+    setup = { "cp ../main/.env .env" },
+```
+
+That line is an example. I do not know your steps. Put in the ones that you do.
+
+</Step>
+<Step title="Let the picker take a new name">
+
+In `actions.lua`, change the end of `pick_worktree`:
+
+```lua
+  return answered(rex.ui.pick{
+    title = "Worktree",
+    placeholder = "Pick a worktree, or type a new name",
+    items = items,
+    allow_other = true,
+  })
+```
+
+Its comment is now: returns a path, or `{ text = name }` for a name that was typed.
+
+In `run`, replace the `else` branch that calls `pick_worktree`:
+
+```lua
+    else
+      local choice = pick_worktree(project)
+      if choice == nil then
+        return
+      end
+      if type(choice) == "table" then
+        -- A new name was typed. Make the worktree, then set it up.
+        dir = choice.text:match("^%s*(.-)%s*$")
+        if dir == "" then
+          return
+        end
+        path = worktrees.add(project.root, dir)
+        launcher.run_lines(project.setup, path)
+      else
+        path = choice
+        dir = path:match("([^/]+)/?$")
+      end
+    end
+```
+
+The pattern `^%s*(.-)%s*$` removes spaces from the two ends of the text. The picker returns exactly what you typed.
+
+</Step>
+<Step title="Make a worktree from the picker">
+
+```sh
+rex config check
+rex config reload
+```
+
+Press Ctrl+A, then O. Pick `kobun`. In the second list, type `try-rex` and press Enter. Then look:
+
+```sh
+cd ~/Work/kobun && git worktree list
+rex ls
+```
+
+git must list `try-rex` with a branch `try-rex`. Rex must list a session `try-rex-kobun`. Go to it with Cmd+K. Its panes are in the new worktree, and the pane text runs your install and your dev server.
+
+</Step>
+<Step title="Clean up by hand">
+
+```sh
+rex kill try-rex-kobun
+cd ~/Work/kobun
+git worktree remove try-rex
+git branch -d try-rex
+```
+
+The launcher makes things. It removes nothing. You remove a worktree with your own hands, on purpose.
+
+</Step>
+</Steps>
+
+## Predict, then test
+
+In `projects.lua`, change the `before_start` of `watchtower` to a container name that does not exist, for example `docker start no-such-container`. Reload. Open a `watchtower` worktree that has no session.
+
+Before you look, write down two answers. What do you see in the app? Is there a new session in `rex ls`?
+
+Then put the line back and reload.
+
+<Recall prompt={<p>After the test: why is there no new session? Point to the line in <code>M.open</code> that gives the answer.</p>}>
+
+`M.run_lines(project.before_start, root)` comes before `rex.call("session.create", ...)`. `docker` exits with a status that is not 0, so `ok` is false, and `run_lines` raises an error with the text that `docker` wrote to stderr. An error in `run` fails the action and reports the message. The code after that line does not run.
+
+</Recall>
+
+<Aside label="Tested, and not tested">
+
+Claude ran this full flow on Lua 5.1 with a stand-in for the `rex` table and a real bare clone: pick a project, type a name, `git worktree add`, then the calls that make the session. It also ran the case in which a `before_start` line fails. Not tested: all of it in Rex. Also not tested: a name with a `/` in it, such as `feat/nav`. git then names the branch after the last part only. Use names with no `/` for now.
+
+</Aside>
+
+## Where you are
+
+Your goal had three parts: no new file for each project, no `dir=` for worktrees, and no hand work in a new worktree. All three now run from Ctrl+A, then O. The smug files and `tmux.conf` are still there, and nothing in this course removed them.
+
+When you want more, these are ready to become lessons: go to the session from the action, with no Cmd+K. A `stop` action for the `stop:` field of smug. Events, so that a pane gets a label from its directory and you get a note when an agent waits for you. `rex skill setup`, so that Claude Code and Codex can open panes for themselves. And your homelab as a second Rex server.
+
+## Check yourself
+
+<Quiz
+  questions={[
+    {
+      prompt: 'With allow_other, what does rex.ui.pick return for text that you typed?',
+      options: ['The text as string', 'A table with text', 'nil and a reason'],
+      answer: 1,
+      why: 'A typed answer comes back as { text = "..." }, so your code cannot mix it up with the id of an item.',
+    },
+    {
+      prompt: 'An install takes ten minutes. Where does it go in an entry?',
+      options: ['In the setup field', 'In the before_start field', 'In a pane\'s text'],
+      answer: 2,
+      why: 'An action has 30 seconds, and a pane lets you watch the install. setup and before_start are for quick lines that must finish first.',
+    },
+    {
+      prompt: 'A before_start line fails. Why is no session made?',
+      options: [
+        'run_lines runs before session.create',
+        'Rex removes the session',
+        'The picker stops everything',
+      ],
+      answer: 0,
+      why: 'run_lines raises an error at the first line that fails, and the call that makes the session comes after it.',
+    },
+    {
+      prompt: 'You run git worktree add fix-nav, and no branch has that name. Which branch does the worktree get?',
+      options: ['main, checked out again', 'fix-nav, a new branch', 'None; HEAD is detached'],
+      answer: 1,
+      why: 'With no branch named, git makes a branch whose name is the last part of the path.',
+    },
+    {
+      prompt: 'From lesson 3: you changed projects.lua. What makes the server use it?',
+      options: ['rex config check', 'rex config reload', 'rex keymap --json'],
+      answer: 1,
+      why: 'check loads the file and changes nothing. reload makes the server read the config.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://www.superlogical.com/rex/docs/customize/custom-ui" title="Rex docs: Custom UI">
+
+Read the part on `allow_other` and `multiple`, and "Non-interactive use". The second one is the reason that `open_project` takes `project` and `worktree` as arguments. All the code of the course, in its last state, is in the `solutions/` folder, and the calls are in [the Lua sheet](../reference/lua-api.mdx).
+
+</PrimarySource>
+
+<AskYourTeacher>
+
+Ask Claude. Two things help most at this point. Send the output of `rex do where --json`, and the list of commands that you run by hand in a new worktree. With those, the `setup` and `before_start` fields of your entries can be made right for your machine.
+
+</AskYourTeacher>
+
+</Lesson>

@@ -1,0 +1,192 @@
+---
+courseTitle: Rex
+title: Lua in Rex
+description: The rex table for scripts and actions - calls, layouts, terminal options, exec, prompts and the error pattern. One page.
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside } from '../assets/Lesson'
+import { Table } from '../assets/Table'
+import { PaneMap } from '../assets/PaneMap'
+
+<Lesson kicker="Reference" title="Lua in Rex" win="The calls of lessons 4 to 8. Rex runs Lua 5.1 and adds one global table, rex.">
+
+## Script or action
+
+Taught in [lesson 4](../lessons/0004-your-first-lua-script.mdx) and [lesson 6](../lessons/0006-open-a-project-from-a-key.mdx).
+
+<Table
+  head={['', 'Script', 'Custom action']}
+  rows={[
+    ['Written in', 'A `.lua` file in any directory', '`init.lua` or a file that it loads with `require`'],
+    ['Starts with', '`rex do file.lua key=value`', 'A key, the command palette, `rex do name key=value`'],
+    ['Runs in', 'The `rex` command', 'The Rex server'],
+    ['Arguments', '`rex.args`', 'The `args` parameter of `run(ctx, args)`'],
+    ['Where it acts', '`rex.session_id`, `rex.block_id`', '`ctx.session_id`, `ctx.block_id`, `ctx.client_id`, `ctx.origin`'],
+    ['Time limit', 'None', '30 seconds. Time in a prompt does not count.'],
+    ['Prompts', 'No', '`rex.ui.pick`, `rex.ui.input`'],
+    ['Result', 'The value that the file returns, printed as JSON', 'The value that `run` returns'],
+    ['Stop with an error', '`error(msg, 0)`', '`error(msg, 0)`'],
+  ]}
+/>
+
+## The error pattern
+
+A call returns a result, or `nil` and a message. It does not raise.
+
+```lua
+local function check(result, err)
+  if result == nil then
+    error(err or "unknown error", 0)
+  end
+  return result
+end
+
+local window = check(rex.session.new_window{ layout = layout })
+```
+
+## Calls to the server
+
+<Table
+  head={['Call', 'Does', 'Fields that this course uses']}
+  rows={[
+    ['`rex.session.view{}`', 'Returns the windows, layouts and blocks of a session', '`session_id`'],
+    ['`rex.session.new_window{ ... }`', 'Makes a window from a layout. The result has `window_id`.', '`session_id`, `window_label`, `layout`, `focus`'],
+    ['`rex.session.new_split{ ... }`', 'Makes a split beside a block. The result has `block_ids`.', '`anchor_id`, `direction`, `side`, `ratio`, `layout`, `focus`'],
+    ['`rex.session.focus_window{ ... }`', 'Puts a window in front', '`session_id`, `window_id`'],
+    ['`rex.session.set_label{ ... }`', 'Sets the label of the session', '`label`'],
+    ['`rex.session.set_window_label{ ... }`', 'Sets the label of a window', '`window_id`, `label`'],
+    ['`rex.session.set_block_label{ ... }`', 'Sets the label of a block', '`block_id`, `label`'],
+    ['`rex.session.close_window{ ... }`', 'Closes a window and its blocks', '`window_id`'],
+    ['`rex.call("session.create", { label = L })`', 'Makes a session with no windows', '`label`, `initial_windows`'],
+    ['`rex.call("session.list")`', 'Returns the sessions', 'None'],
+    ['`rex.call("session.destroy", { session_id = ID })`', 'Ends a session', '`session_id`'],
+    ['`rex.block.call("com.superlogical.terminal", "pwd", {})`', 'Calls a method of a block: `pwd`, `title`, `format`, `write`, `process`', '`block_id`'],
+  ]}
+/>
+
+`session_id` is filled in when you leave it out: the session of the script, or the session of the action. Other IDs are not filled in. For the full list of fields of a method, run `rex api describe session.new_window`.
+
+## Layouts
+
+The three functions build a table. They call nothing.
+
+```lua
+rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = { ... } }
+rex.layout.horizontal(ratio, a, b)   -- ratio: the share of a, from 0 to 1
+rex.layout.vertical(ratio, a, b)
+```
+
+<PaneMap
+  windows={[
+    { label: 'horizontal(0.5, a, b)', layout: { direction: 'horizontal', before: 'a', after: 'b' } },
+    { label: 'vertical(0.5, a, b)', layout: { direction: 'vertical', before: 'a', after: 'b' } },
+    { label: 'horizontal(1/3, a, horizontal(1/2, b, c))', layout: { direction: 'horizontal', ratio: 1 / 3, before: 'a', after: { direction: 'horizontal', before: 'b', after: 'c' } } },
+  ]}
+  caption="My reading of the docs. Lesson 4, step 4 tests it. If your test showed the reverse, tell Claude and this figure changes."
+/>
+
+## Options of a terminal block
+
+<Table
+  head={['Option', 'Does', 'smug or CLI form']}
+  rows={[
+    ['`cwd`', 'The start directory', '`root:`, `--cwd`'],
+    ['`initial_input`', 'Text that Rex types when the terminal starts. End each line with `"\\n"`.', '`commands:`, `rex send`'],
+    ['`command`', 'A list: program and arguments. Runs in place of the shell.', '`-- COMMAND`'],
+    ['`shell`', 'The shell to use. `none` starts `command` directly.', '`--shell`'],
+    ['`exit`', '`{ on_completion = false }` keeps the terminal after the program exits', '`--keep-open`'],
+  ]}
+/>
+
+## Run a program
+
+Taught in [lesson 7](../lessons/0007-worktrees-ask-git.mdx) and [lesson 8](../lessons/0008-a-new-worktree-set-up-and-running.mdx).
+
+```lua
+local result, err = rex.exec({ "git", "status", "--short" }, { cwd = dir, timeout = 20 })
+if result == nil then error(err, 0) end                 -- git could not start
+if not result.ok then error(result.stderr, 0) end       -- git ran and failed
+print(result.stdout)
+```
+
+<Table
+  head={['Thing', 'Detail']}
+  rows={[
+    ['`argv`', 'A list. No shell. For shell syntax: `{ "sh", "-c", line }`. For your `PATH`: `{ "/bin/zsh", "-lc", line }`.'],
+    ['Options', '`cwd`, `env`, `clear_env`, `stdin`, `timeout`, `stdout`, `stderr`'],
+    ['Result', '`ok`, `code`, `signal`, `stdout`, `stderr`, `timed_out`'],
+    ['`rex.exec.start(argv, opts)`', 'Starts and does not wait. Returns a handle: `h:wait()`, `h:kill()`. `detach = true` lets it run on.'],
+    ['Not in Rex', '`io.popen` and `os.execute` raise an error.'],
+  ]}
+/>
+
+## Ask a question
+
+Only in the `run` of an action, or in a function that `run` calls directly.
+
+```lua
+local choice, why = rex.ui.pick{
+  title = "Worktree",
+  placeholder = "Pick a worktree, or type a new name",
+  items = { { id = "/path", title = "main", subtitle = "main", icon = "branch" } },
+  allow_other = true,
+}
+```
+
+<Table
+  head={['What the person did', '`pick` returns']}
+  rows={[
+    ['Picked an item', 'The `id` of the item, a string'],
+    ['Typed text, with `allow_other`', '`{ text = "..." }`'],
+    ['Ticked items, with `multiple`', 'A list of `id`s'],
+    ['Pressed Escape', '`nil`, `"cancelled"`'],
+    ['Did nothing for 300 seconds', '`nil`, `"timeout"`'],
+  ]}
+/>
+
+`rex.ui.input{ title = ..., value = ... }` asks for one line of text and returns it. Icons: `document`, `folder`, `branch`, `terminal`, `code`, `server`, `database`, `package`, `globe`, `link`, `person`, `tag`, `clock`, `star`, `gear`, `plus`.
+
+## Other functions
+
+<Table
+  head={['Function', 'Does']}
+  rows={[
+    ['`rex.bind(key, action, args)`', 'Binds a key or key sequence. Config only.'],
+    ['`rex.action{ name, title, run, args, ... }`', 'Defines a custom action'],
+    ['`rex.invoke(name, args)`', 'Runs a custom action from Lua. Prompts do not work in it.'],
+    ['`rex.client.queue(name, args)`', 'Asks the app to do one of its actions, such as `pane.zoom`'],
+    ['`rex.json.encode(value)`, `rex.json.decode(text)`', 'JSON'],
+    ['`rex.log(level, message)`', 'Writes a log line. In a script, it prints.'],
+    ['`rex.on(event, fn)`, `rex.wait(event, filter, timeout)`, `rex.sleep(s)`', 'Events and waits. Scripts only. Not in a lesson yet.'],
+  ]}
+/>
+
+## Lua 5.1 for a Go and TypeScript reader
+
+<Table
+  head={['Lua', 'Meaning']}
+  rows={[
+    ['`local x = 1`', 'A name for this file or this block only. With no `local`, the name is global.'],
+    ['`a .. b`', 'Joins two strings'],
+    ['`a ~= b`', 'Not equal'],
+    ['`a or b`', '`a`, or `b` when `a` is `nil` or `false`'],
+    ['`{ "a", "b" }`', 'A list. The first index is 1. `#list` is its length.'],
+    ['`{ name = "a" }`', 'A table with a field. `t.name` and `t["name"]` are the same.'],
+    ['`f{ ... }`', 'The same as `f({ ... })`'],
+    ['`for i, v in ipairs(list)`', 'Goes through a list in order'],
+    ['`for k, v in pairs(table)`', 'Goes through all fields. The order is not fixed.'],
+    ['`return a, b`', 'A function can return two values. `local x, y = f()` takes both.'],
+    ['`s:match(pattern)`', 'Lua patterns: `%S` not a space, `%s` a space, `.-` as few characters as possible, `[^/]` not a slash'],
+    ['Not in 5.1', '`//`, `goto`, `<const>`, integers as a separate type'],
+  ]}
+/>
+
+<Aside label="Sources">
+
+[Rex Lua API](https://www.superlogical.com/rex/docs/reference/lua), [Lua Scripts](https://www.superlogical.com/rex/docs/automate/lua-scripts), [Custom Actions](https://www.superlogical.com/rex/docs/customize/actions), [Custom UI](https://www.superlogical.com/rex/docs/customize/custom-ui), [Server API Methods](https://www.superlogical.com/rex/docs/reference/api). Read on 2026-12-04. The course code ran on Lua 5.1 with a stand-in for `rex`. It did not run in Rex.
+
+</Aside>
+
+</Lesson>

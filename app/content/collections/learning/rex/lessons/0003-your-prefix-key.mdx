@@ -1,0 +1,242 @@
+---
+courseTitle: Rex
+title: Your prefix key
+description: Carry Ctrl+A and your daily tmux bindings into Rex with an init.lua that you write, check and reload.
+lessonNumber: 3
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside, PrimarySource, AskYourTeacher } from '../assets/Lesson'
+import { Steps, Step } from '../assets/Steps'
+import { Quiz } from '../assets/Quiz'
+import { Recall } from '../assets/Recall'
+import { Table } from '../assets/Table'
+
+<Lesson
+  win="At the end, Ctrl+A and then a key does in Rex what it does in tmux, from a config file that you wrote, checked and loaded."
+>
+
+## Before you start
+
+<Recall prompt={<p>From lesson 2: there are two ways to start a program in a new terminal. Write both. Which one does the same as the <code>commands:</code> field of smug, and why does that matter for <code>gitty</code>?</p>}>
+
+One: give the command after `--`. The terminal runs it in place of a shell, with the environment of your login shell and without your interactive configuration. The pane closes when the command exits.
+
+Two: start a shell and type the line with `rex send`. This is what smug does. Your shell reads the line, so an alias or a function works, and you get the prompt back when the program exits.
+
+</Recall>
+
+## The config file
+
+Rex needs no config file. If you want one, it is `~/.config/rex/init.lua`, and it is Lua ([Configuration File](https://www.superlogical.com/rex/docs/customize/config)). Four facts:
+
+- The file runs from top to bottom each time it loads.
+- `require("keys")` loads `keys.lua` from the same directory. You can split the config this way.
+- Rex does not watch the file. You run `rex config reload` to load it.
+- `rex config check` loads the file, changes nothing, and reports what it found.
+
+<Aside label="Your files today">
+
+Your `~/.config/rex/init.lua` is empty, so Rex loads nothing from it. The file `actions.lua` beside it is not loaded, because no file has a `require("actions")` line. Leave `actions.lua` as it is. Lesson 6 uses it.
+
+</Aside>
+
+## How to write a key
+
+A key is zero or more modifiers and one key, joined with `+`: `cmd+d`, `ctrl+shift+n`. The modifiers are `cmd`, `ctrl`, `alt` and `shift` ([Keyboard Shortcuts](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts)).
+
+Two rules are different from tmux.
+
+You write a key without Shift applied. In tmux you write `%`. In Rex you write `shift+5`.
+
+A prefix key is a key sequence. You join the keys with `>`. `ctrl+a>c` means Ctrl+A, then C ([Key Sequences](https://www.superlogical.com/rex/docs/customize/key-sequences)). Escape cancels a sequence that you started.
+
+One line binds a key to an action:
+
+```lua
+rex.bind("ctrl+a>c", "client.tab.new")
+rex.bind("ctrl+a>shift+5", "pane.split", { direction = "right" })
+```
+
+The first value is the key. The second is the name of an action. The third is optional: a table of arguments for the action. In Lua, `{ direction = "right" }` is a table with one field.
+
+A key runs an action at once, or it starts a sequence. It cannot do both. After you bind `ctrl+a>c`, Ctrl+A alone does not reach the shell any more, and in zsh Ctrl+A moves the cursor to the start of the line. Your `tmux.conf` has the same problem and the same answer: `bind-key C-a send-prefix`. In Rex, you bind the doubled key to the action `pane.send_key`.
+
+## Your tmux.conf, line by line
+
+<Table
+  head={['In tmux.conf', 'In Rex']}
+  rows={[
+    ['`set-option -g prefix C-a`', 'Each binding starts with `ctrl+a>`'],
+    ['`bind-key C-a send-prefix`', '`ctrl+a>ctrl+a` runs `pane.send_key` with `{ key = "ctrl+a" }`'],
+    ['`bind r source-file ...`', '`ctrl+a>r` runs `client.config.reload`'],
+    ['`mode-keys vi`, and `v` and `y` in copy mode', 'Copy mode has `v` to select and `y` to copy by default. `ctrl+a>[` can open it.'],
+    ['`set -g base-index 1`', 'No line. Rex counts positions from 1.'],
+    ['`default-terminal`, `terminal-overrides`, `extended-keys`', 'No line. These fix what tmux does between a program and the terminal. Test Shift+Enter in Claude Code to be sure.'],
+    ['Catppuccin, the status line, the pomodoro timer', 'No match found in the docs that I read. The app has themes: run "Change Theme" from the command palette.'],
+    ['tmux-notify', 'A tab shows when its program works, waits for you, is done or failed, if the program reports it.'],
+  ]}
+/>
+
+The action names and the default keys of copy mode are in the [Mac Actions reference](https://www.superlogical.com/rex/docs/reference/mac-actions). The tab states are from the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) page.
+
+## Write it
+
+<Steps>
+<Step title="Write keys.lua">
+
+Make `~/.config/rex/keys.lua`. Type it. The small function `key` adds the prefix, so each line shows only the second key.
+
+```lua
+-- ~/.config/rex/keys.lua
+-- The prefix key from ~/.config/tmux/tmux.conf, as Rex key sequences.
+
+local prefix = "ctrl+a"
+
+-- key("c", ...) binds Ctrl+A, then C.
+local function key(k, action, args)
+  rex.bind(prefix .. ">" .. k, action, args)
+end
+
+-- tmux: bind-key C-a send-prefix. Ctrl+A twice sends one Ctrl+A to the program.
+key("ctrl+a", "pane.send_key", { key = "ctrl+a" })
+
+-- tmux: bind r source-file ~/.config/tmux/tmux.conf
+key("r", "client.config.reload")
+
+-- Windows. Rex shows a window as a tab.
+key("c", "client.tab.new")
+key("n", "client.tab.next")
+key("p", "client.tab.previous")
+key(",", "client.tab.rename")
+for i = 1, 9 do
+  key(tostring(i), "client.tab.goto", { index = i })
+end
+
+-- Panes. Write a key without Shift applied: % is shift+5 and " is shift+'.
+key("shift+5", "pane.split", { direction = "right" })
+key("shift+'", "pane.split", { direction = "down" })
+key("z", "pane.zoom")
+key("x", "pane.close")
+key("left", "pane.focus.left")
+key("right", "pane.focus.right")
+key("up", "pane.focus.up")
+key("down", "pane.focus.down")
+
+-- Sessions.
+key("s", "session.switch")
+key("shift+4", "session.rename") -- tmux: prefix then $
+
+-- Copy mode. In it, v selects and y copies by default, as in your tmux.conf.
+key("[", "pane.copy_mode.enter")
+```
+
+Three pieces of Lua are new. `local` makes a name that exists only in this file. `..` joins two strings. `for i = 1, 9 do ... end` counts from 1 to 9 with both ends included.
+
+</Step>
+<Step title="Load it from init.lua">
+
+Put one line in `~/.config/rex/init.lua`:
+
+```lua
+require("keys")
+```
+
+</Step>
+<Step title="Check, then reload">
+
+```sh
+rex config check
+rex config reload
+```
+
+`check` must report 26 bindings and no error. Then `reload` makes the server read the file and tells the app.
+
+</Step>
+<Step title="Look at what the server has">
+
+```sh
+rex keymap | grep 'ctrl+a'
+```
+
+`rex keymap` asks the running server for the keys that are loaded. Each line shows the key, the action, the arguments and the file and line that made the binding.
+
+</Step>
+<Step title="Use the keys">
+
+Try Ctrl+A C, then Ctrl+A %, then Ctrl+A Z two times, then Ctrl+A X. Then type some text at the prompt and press Ctrl+A two times. The cursor must go to the start of the line.
+
+</Step>
+</Steps>
+
+<Aside label="If a key does nothing">
+
+There are three sources of keys. The app's defaults are the weakest. Your config file is stronger. A shortcut that you set in the app itself, with "Change Shortcut", is the strongest ([Keyboard Shortcuts](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts)). On a US layout, `"` is Shift and `'`. If your Voyager sends `%` or `"` from a layer in a different way, tell Claude what `rex keymap` shows. The docs that I read do not say how long Rex waits between the two keys.
+
+</Aside>
+
+## Predict, then test
+
+Do each test, then put the file back.
+
+Test one. In `keys.lua`, change `"pane.zoom"` to `"pane.zom"`. Before you run `rex config check`, write down your answer: does it report an error? Run it. Then run `rex config reload` and look at the app and at `rex keymap`.
+
+Test two. Remove the last `)` from one line. Write down your answer: after `rex config reload`, do your other keys still work? Run `rex config check`, then `rex config reload`, then try Ctrl+A C.
+
+<Recall prompt={<p>After the two tests: who can know that <code>pane.zom</code> is not an action, and who cannot? What does the server do when the file has a syntax error?</p>}>
+
+The actions with a dot in the name belong to the app. The file alone cannot know them. So `rex config check` passes, and the app warns when it loads the keymap. Use `rex keymap` to see what the running server has.
+
+A syntax error is an error of Lua, not of one call. The whole load fails, `check` and `reload` exit with status 1, and the server keeps the keys of the last load that worked ([Configuration File](https://www.superlogical.com/rex/docs/customize/config)).
+
+</Recall>
+
+## Check yourself
+
+<Quiz
+  questions={[
+    {
+      prompt: 'You bound ctrl+a>c. What does Ctrl+A alone do now?',
+      options: ['Moves to line start', 'Starts a key sequence', 'Opens the command palette'],
+      answer: 1,
+      why: 'A key runs an action at once or starts a sequence, not both. That is why you bind ctrl+a>ctrl+a to pane.send_key.',
+    },
+    {
+      prompt: 'How do you write the % key in a binding?',
+      options: ['percent', 'shift+5', '%'],
+      answer: 1,
+      why: 'You write a key without Shift applied. Rex matches the key with no Shift, plus the shift modifier.',
+    },
+    {
+      prompt: 'You saved init.lua. When does Rex use the new file?',
+      options: ['After the next keypress', 'After one minute passes', 'After rex config reload'],
+      answer: 2,
+      why: 'Rex does not watch the file. You run rex config reload, on the machine of the server.',
+    },
+    {
+      prompt: 'keys.lua has a wrong action name. What does rex config check report?',
+      options: ['No error at all', 'A Lua syntax error', 'An unknown action error'],
+      answer: 0,
+      why: 'The file alone cannot know which actions the app has. The app warns when it loads the keymap, and rex keymap shows what the server has.',
+    },
+    {
+      prompt: 'From lesson 1: which target does Rex try first?',
+      options: ['The window label', 'The tab position', 'The full ID'],
+      answer: 2,
+      why: 'Full ID, then label, then position, then short ID.',
+    },
+  ]}
+/>
+
+<PrimarySource href="https://www.superlogical.com/rex/docs/customize/key-sequences" title="Rex docs: Key Sequences">
+
+One short page. It has a full tmux-style set with `ctrl+b`, the rule for a key that is bound two ways, and how `rex.unbind` treats a sequence. The lines of your `tmux.conf` and their Rex forms are in [the tmux and smug map](../reference/tmux-and-smug-to-rex.mdx).
+
+</PrimarySource>
+
+<AskYourTeacher />
+
+Next: [lesson 4, your first Lua script](./0004-your-first-lua-script.mdx).
+
+</Lesson>

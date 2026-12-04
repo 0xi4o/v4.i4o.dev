@@ -1,0 +1,96 @@
+---
+courseTitle: Rex
+title: tmux and smug to Rex
+description: Each thing that you do with tmux, tmux.conf and a smug file, and its form in Rex.
+createdAt: 2026-12-04
+updatedAt: 2026-12-04
+---
+
+import { Lesson, Aside } from '../assets/Lesson'
+import { Table } from '../assets/Table'
+
+<Lesson kicker="Reference" title="tmux and smug to Rex" win="Find the thing that you know on the left. Its Rex form is on the right.">
+
+## tmux commands
+
+Taught in [lesson 1](../lessons/0001-the-map.mdx) and [lesson 2](../lessons/0002-a-session-from-the-command-line.mdx).
+
+<Table
+  head={['tmux', 'Rex']}
+  rows={[
+    ['`tmux ls`', '`rex ls`'],
+    ['`tmux new -s work -c DIR`', '`rex new work --cwd DIR`'],
+    ['`tmux attach -t work`', 'Open the app. Cmd+K changes the session.'],
+    ['Detach (`prefix d`)', 'Close the app. The sessions run on.'],
+    ['`tmux kill-session -t work`', '`rex kill work`'],
+    ['`tmux new-window -n logs`', '`rex window new logs`'],
+    ['`tmux split-window -h`', '`rex split` (the new block is on the right by default)'],
+    ['`tmux split-window -v`', '`rex split --split=below`'],
+    ['`tmux send-keys -t T "make" Enter`', "`rex send -b T $'make\\n'`, or `rex send` and then `rex send-key enter`"],
+    ['`tmux send-keys -t T C-c`', '`rex send-key -b T ctrl+c`'],
+    ['`tmux capture-pane -p -t T`', '`rex capture -b T --trim`'],
+    ['`tmux rename-window`, `rename-session`', '`rex window rename LABEL`, `rex session rename LABEL`'],
+    ['`tmux list-keys`', '`rex keymap`'],
+    ['`tmux source-file`', '`rex config reload`'],
+    ['`-t session:window.pane`', '`-s SESSION -w WINDOW -b BLOCK`'],
+    ['tmux-resurrect', 'Built in. Sessions come back after an app restart and after a server restart.'],
+  ]}
+/>
+
+## Your tmux.conf
+
+Taught in [lesson 3](../lessons/0003-your-prefix-key.mdx). The Rex lines are in `~/.config/rex/keys.lua`, where `key(k, ...)` binds `ctrl+a>k`.
+
+<Table
+  head={['tmux.conf', 'Rex']}
+  rows={[
+    ['`set-option -g prefix C-a`', 'Each binding starts with `ctrl+a>`'],
+    ['`bind-key C-a send-prefix`', '`key("ctrl+a", "pane.send_key", { key = "ctrl+a" })`'],
+    ['`bind r source-file ...`', '`key("r", "client.config.reload")`'],
+    ['`prefix c`, `n`, `p`', '`client.tab.new`, `client.tab.next`, `client.tab.previous`'],
+    ['`prefix 1` to `9`', '`client.tab.goto` with `{ index = i }`. Cmd+1 to Cmd+9 do this by default.'],
+    ['`prefix ,` and `prefix $`', '`client.tab.rename` and `session.rename`'],
+    ['`prefix %` and `prefix "`', '`pane.split` with `{ direction = "right" }` and `{ direction = "down" }`'],
+    ['`prefix z` and `prefix x`', '`pane.zoom` and `pane.close`'],
+    ['`prefix` and an arrow', '`pane.focus.left`, `.right`, `.up`, `.down`. Alt+Cmd and an arrow do this by default.'],
+    ['`prefix s`', '`session.switch`. Cmd+K by default.'],
+    ['`prefix [`, then `v` and `y`', '`pane.copy_mode.enter`. Shift+Cmd+C by default. In copy mode, `v` selects and `y` copies.'],
+    ['`mode-keys vi`', 'Copy mode has `h j k l`, `w b e`, `/` and `n` by default.'],
+    ['`base-index 1`', 'Not needed. Positions start at 1.'],
+    ['`mouse on`', 'No line found in the docs that I read.'],
+    ['`default-terminal`, `terminal-overrides`, `extended-keys`', 'Not needed: no tmux between the program and the terminal. Test Shift+Enter to be sure.'],
+    ['Catppuccin theme', 'A theme of the app. "Change Theme" in the command palette. No Catppuccin match checked.'],
+    ['Status line with the session name', 'The app has a sidebar (Cmd+/) and a session picker (Cmd+K). No status line found in the docs that I read.'],
+    ['tmux-pomodoro-plus', 'No match found.'],
+    ['tmux-notify', 'Tabs show the state that a program reports: working, blocked, done, error.'],
+  ]}
+/>
+
+## A smug file
+
+Taught in [lesson 2](../lessons/0002-a-session-from-the-command-line.mdx) for the command line and in lessons [5](../lessons/0005-one-launcher-for-all-projects.mdx), [7](../lessons/0007-worktrees-ask-git.mdx) and [8](../lessons/0008-a-new-worktree-set-up-and-running.mdx) for Lua.
+
+<Table
+  head={['smug field', 'On the command line', 'In an entry of projects.lua']}
+  rows={[
+    ['`session:`', '`rex new LABEL`', '`label`'],
+    ['`root:`', '`--cwd DIR`', '`root`. The launcher puts it in the `cwd` option of each block.'],
+    ['`windows: - name:`', '`--window LABEL`, `rex window new LABEL`', '`windows = { { name = ... } }`'],
+    ['`commands:` of a window', "`rex send $'line\\n'`", 'The first string in `panes`'],
+    ['`panes: - commands:`', '`rex split`, then `rex send`', 'Each more string in `panes`. `"\\n"` between two lines.'],
+    ['`layout: even-horizontal`', '`rex split` for each pane', 'The launcher puts panes side by side with equal widths.'],
+    ['`layout: main-vertical`', '`rex split --split=below` and `--ratio`', 'Not in the launcher. All your files with this layout have one pane.'],
+    ['`before_start:`', 'Run the lines first', '`before_start = { "line" }`'],
+    ['`stop:`', '`rex kill LABEL`, then the lines', 'Not in the launcher yet.'],
+    ['`${dir}` and `dir=main`', 'A shell variable', '`worktrees = true` and `%s` in `label`. The picker asks git for the list.'],
+    ['`smug start v4`', 'A shell script', 'Ctrl+A, then O. Or `rex do open_project project=v4`.'],
+  ]}
+/>
+
+<Aside label="Sources">
+
+Rex: [Shell Scripting](https://www.superlogical.com/rex/docs/automate/shell-scripting), [CLI Commands](https://www.superlogical.com/rex/docs/reference/cli), [Mac Actions](https://www.superlogical.com/rex/docs/reference/mac-actions), [Session Restore](https://www.superlogical.com/rex/docs/features/session-restore), [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status). smug: [README](https://github.com/ivaaaan/smug). The tmux column is from your own files and from tmux's default keys. Nothing here was run in Rex by the teacher.
+
+</Aside>
+
+</Lesson>
